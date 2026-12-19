@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#07112A">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Chatur Trader Voice Teleprompter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;700;800;900&family=Noto+Sans+Devanagari:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--gold:#F2C14E;--gold2:#C98A22;--navy:#0B1B3F;--navy2:#07112A;--card:#050B1B;--ink:#FFFFFF;--ink2:#DDE3F0;--mut:#AEB9D6;--mut2:#7F8BAA;--up:#3DDC84;--dn:#FF6464;--rec:#E53935;
+--fs:44px;--lh:1.45;--ph:42vh;--focus:28%;--shade:.55;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--navy2);color:var(--ink);font-family:"Noto Sans Devanagari","Montserrat",system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.en{font-family:"Montserrat","Noto Sans Devanagari",sans-serif}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* stage */
+#bg{position:fixed;inset:0;background:radial-gradient(circle at 50% 30%,#0B1B3F,#07112A 75%)}
+#bg::after{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.04) 1px,transparent 1px);background-size:60px 60px}
+#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#000;opacity:0;transition:opacity .4s}
+#cam.on{opacity:1}#cam.mir{transform:scaleX(-1)}
+#shade{position:fixed;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(5,11,27,var(--shade)) 0%,rgba(5,11,27,calc(var(--shade)*.85)) 55%,rgba(5,11,27,calc(var(--shade)*.35)) 100%)}
+
+/* top bar */
+#top{position:fixed;left:0;right:0;top:0;padding:calc(var(--st) + 10px) 14px 8px;display:flex;align-items:center;gap:10px;z-index:20;transition:opacity .25s,transform .25s}
+.brand{display:flex;align-items:center;gap:9px;margin-right:auto}
+.logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#FFF0B8,#F2C14E 50%,#C98A22);display:grid;place-items:center;color:#0A3D26;font:900 15px Montserrat}
+.bt{line-height:1.05}.bt b{display:block;font:900 13px Montserrat;letter-spacing:.5px}.bt span{font:600 10.5px Montserrat;color:var(--gold);letter-spacing:.3px}
+.chip{display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:16px;background:rgba(5,11,27,.82);border:1px solid rgba(242,193,78,.35);font:700 12.5px Montserrat;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mut2)}
+#micChip.live .dot{background:var(--up);box-shadow:0 0 0 4px rgba(61,220,132,.18)}
+#micChip.err .dot{background:var(--dn)}
+#recChip{display:none;border-color:rgba(229,57,53,.6)}#recChip .dot{background:var(--rec);animation:blink 1s infinite}
+body.recording #recChip{display:flex}
+@keyframes blink{50%{opacity:.25}}
+
+/* prompter */
+#pWrap{position:fixed;left:0;right:0;top:calc(var(--st) + 58px);height:var(--ph);z-index:10;padding:0 18px}
+#prompter{position:relative;height:100%;overflow-y:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 12%,#000 82%,transparent 100%);mask-image:linear-gradient(180deg,transparent 0,#000 12%,#000 82%,transparent 100%)}
+#prompter::-webkit-scrollbar{display:none}
+#pWrap.mirX #prompter{transform:scaleX(-1)}#pWrap.mirY #prompter{transform:scaleY(-1)}#pWrap.mirX.mirY #prompter{transform:scale(-1,-1)}
+#txt{font-size:var(--fs);line-height:var(--lh);font-weight:700;padding:calc(var(--ph)*.28) 6px 80vh;text-shadow:0 3px 12px rgba(0,0,0,.6);word-break:normal;overflow-wrap:break-word}
+#txt.c{text-align:center}
+#txt p{margin:0 0 .45em}
+.w{transition:color .25s,opacity .25s}
+#txt.dim .w.done{color:var(--mut2);opacity:.7}
+.w.now{color:var(--gold)}
+#focusLine{position:absolute;left:6px;right:6px;top:var(--focus);height:0;border-top:2px solid rgba(242,193,78,.75);pointer-events:none;z-index:2}
+#focusLine::before,#focusLine::after{content:"";position:absolute;top:-8px;border:7px solid transparent}
+#focusLine::before{left:-6px;border-left-color:var(--gold)}#focusLine::after{right:-6px;border-right-color:var(--gold)}
+#empty{position:absolute;inset:0;display:none;place-content:center;text-align:center;gap:12px;color:var(--ink2);font-size:18px;padding:20px}
+#empty button{justify-self:center}
+
+/* heard + toast */
+#heard{position:fixed;left:14px;right:14px;bottom:calc(var(--sb) + 172px);z-index:15;display:flex;gap:10px;align-items:center;padding:9px 14px;border-radius:16px;background:rgba(5,11,27,.82);border:1px solid rgba(242,193,78,.3);font-size:15px;color:var(--ink2);transition:opacity .25s}
+#heard b{font:800 11px Montserrat;color:var(--gold);letter-spacing:.4px;flex:none}
+#heardT{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
+#toast{position:fixed;left:50%;top:calc(var(--st) + 62px);transform:translate(-50%,-12px);opacity:0;z-index:40;padding:10px 18px;border-radius:24px;background:linear-gradient(135deg,#FFF0B8,#F2C14E 55%,#C98A22);color:#0A3D26;font-weight:800;font-size:15px;transition:.25s;pointer-events:none;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* dock */
+#dock{position:fixed;left:10px;right:10px;bottom:calc(var(--sb) + 10px);z-index:20;padding:10px 10px 12px;border-radius:18px;background:rgba(5,11,27,.86);border:1px solid rgba(242,193,78,.4);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:opacity .25s,transform .25s}
+.row1{display:flex;gap:6px;justify-content:center;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.mini{height:34px;padding:0 12px;border-radius:17px;border:1px solid rgba(242,193,78,.35);font:700 12.5px Montserrat;display:flex;align-items:center;gap:4px;color:var(--ink2)}
+.mini:active{background:rgba(242,193,78,.15)}
+.val{font:800 12.5px Montserrat;color:var(--gold);min-width:44px;text-align:center}
+.seg{display:flex;border:1px solid rgba(242,193,78,.45);border-radius:17px;overflow:hidden;height:34px}
+.seg button{padding:0 12px;font-weight:700;font-size:13px;color:var(--mut)}
+.seg button.on{background:var(--gold);color:#0A3D26}
+.row2{display:flex;align-items:center;justify-content:space-between;gap:2px;padding:0 2px}
+.ib{flex:none;width:42px;height:46px;border-radius:50%;display:grid;place-items:center;color:var(--ink2);position:relative}
+.ib:active{background:rgba(255,255,255,.08)}
+.ib.on{color:var(--gold)}
+.ib small{position:absolute;bottom:-13px;font-size:10px;color:var(--mut);white-space:nowrap}
+#playB{width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,#FFF0B8,#F2C14E 55%,#C98A22);color:#0A3D26;box-shadow:0 4px 14px rgba(242,193,78,.35)}
+#playB svg{width:28px;height:28px;fill:currentColor;stroke:none}
+#recB{width:56px;height:56px;border-radius:50%;border:3px solid #fff}
+#recB i{width:38px;height:38px;border-radius:50%;background:var(--rec);transition:.2s}
+body.recording #recB i{width:22px;height:22px;border-radius:6px}
+#micB.on{color:var(--up)}
+
+body.hideui #top,body.hideui #dock,body.hideui #heard{opacity:0;pointer-events:none;transform:translateY(8px)}
+#showUi{position:fixed;right:12px;bottom:calc(var(--sb) + 12px);z-index:25;width:44px;height:44px;border-radius:50%;background:rgba(5,11,27,.55);border:1px solid rgba(242,193,78,.3);display:none;place-items:center;color:var(--gold);opacity:.6}
+body.hideui #showUi{display:grid}
+
+/* sheets */
+#back{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:50;opacity:0;pointer-events:none;transition:.25s}
+#back.show{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:60;max-height:86vh;display:flex;flex-direction:column;background:linear-gradient(180deg,#0B1B3F,#07112A);border-top:1px solid rgba(242,193,78,.55);border-radius:22px 22px 0 0;transform:translateY(105%);transition:transform .3s;padding-bottom:var(--sb)}
+.sheet.show{transform:none}
+.sh{display:flex;align-items:center;gap:10px;padding:16px 18px 12px;border-bottom:1px solid rgba(242,193,78,.18)}
+.sh h2{margin:0;font-size:19px;font-weight:800;margin-right:auto}
+.sh h2 em{font:800 11px Montserrat;color:var(--gold);font-style:normal;display:block;letter-spacing:.5px}
+.sb{padding:14px 18px 20px;overflow-y:auto}
+.x{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;border:1px solid rgba(242,193,78,.35)}
+textarea{width:100%;min-height:42vh;resize:vertical;border-radius:14px;border:1px solid rgba(242,193,78,.4);background:rgba(5,11,27,.85);color:#fff;padding:14px;font:600 17px/1.6 "Noto Sans Devanagari",sans-serif;user-select:text;-webkit-user-select:text}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btn{height:44px;padding:0 18px;border-radius:22px;border:1px solid rgba(242,193,78,.5);font-weight:700;font-size:15px;display:inline-flex;align-items:center;gap:8px}
+.btn.gold{background:linear-gradient(135deg,#FFF0B8,#F2C14E 55%,#C98A22);color:#0A3D26;border:0}
+.btn.red{border-color:rgba(255,100,100,.6);color:var(--dn)}
+.meta{font-size:13.5px;color:var(--mut);margin-top:8px}
+.grp{margin-bottom:18px}
+.grp h3{margin:0 0 10px;font:800 12px Montserrat;color:var(--gold);letter-spacing:.6px}
+.set{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.set label{flex:1;font-size:15.5px;font-weight:600}
+.set label small{display:block;font-size:12.5px;color:var(--mut2);font-weight:500}
+.set output{font:800 13px Montserrat;color:var(--gold);min-width:52px;text-align:right}
+input[type=range]{width:44%;accent-color:var(--gold);height:30px}
+select,input[type=text]{height:40px;border-radius:12px;border:1px solid rgba(242,193,78,.4);background:#050B1B;color:#fff;padding:0 10px;font:600 15px "Noto Sans Devanagari",sans-serif;max-width:48%}
+.sw{position:relative;width:52px;height:30px;flex:none}
+.sw input{opacity:0;position:absolute;inset:0;margin:0;z-index:1;cursor:pointer}
+.sw i{position:absolute;inset:0;border-radius:15px;background:#1c2748;transition:.2s}
+.sw i::after{content:"";position:absolute;width:24px;height:24px;left:3px;top:3px;border-radius:50%;background:#AEB9D6;transition:.2s}
+.sw input:checked+i{background:var(--gold)}.sw input:checked+i::after{left:25px;background:#0A3D26}
+.cmd{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:8px 12px;font-size:15px}
+.cmd b{color:var(--gold);font-weight:800}
+.cmd span{color:var(--ink2)}
+.note{font-size:13.5px;color:var(--mut);line-height:1.55;padding:12px 14px;border-radius:14px;background:rgba(5,11,27,.7);border:1px solid rgba(242,193,78,.25);margin-top:12px}
+#recVid{width:100%;max-height:40vh;border-radius:14px;background:#000;border:1px solid rgba(242,193,78,.35)}
+#count{position:fixed;inset:0;z-index:70;display:none;place-items:center;font:900 160px Montserrat;color:var(--gold);text-shadow:0 8px 30px rgba(0,0,0,.6);background:rgba(5,11,27,.35)}
+#count.show{display:grid}
+#tagline{position:fixed;left:0;right:0;bottom:calc(var(--sb) + 4px);text-align:center;font:700 8.5px Montserrat;letter-spacing:.6px;color:rgba(242,193,78,.4);z-index:5;pointer-events:none}
+@media (orientation:landscape) and (max-height:560px){
+ #pWrap{top:calc(var(--st) + 50px)}
+ #dock{left:auto;right:10px;width:min(520px,60vw)}
+ #heard{right:auto;width:min(46vw,420px);bottom:calc(var(--sb) + 12px)}
+}
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<video id="cam" playsinline muted autoplay></video>
+<div id="shade"></div>
+
+<header id="top">
+  <div class="brand"><div class="logo">CT</div><div class="bt"><b>CHATUR TRADER</b><span>VOICE TELEPROMPTER</span></div></div>
+  <div class="chip en" id="recChip"><i class="dot"></i><span id="recT">00:00</span></div>
+  <button class="chip" id="micChip" aria-label="Mic status"><i class="dot"></i><span id="micT">Mic off</span></button>
+</header>
+
+<div id="pWrap">
+  <div id="prompter"><div id="txt"></div></div>
+  <div id="focusLine"></div>
+  <div id="empty"><div>No script yet.<br>Paste your script or open a .txt file.</div><button class="btn gold" data-open="scriptS">Add script</button></div>
+</div>
+
+<div id="heard"><b>HEARD</b><div id="heardT">—</div></div>
+<div id="toast"></div>
+<div id="count"></div>
+
+<nav id="dock">
+  <div class="row1">
+    <div class="seg" role="group" aria-label="Scroll mode"><button id="mVoice" class="on">Voice</button><button id="mAuto">Auto</button></div>
+    <button class="mini" id="spDn" aria-label="Slower">−</button><span class="val" id="spV">60</span><button class="mini" id="spUp" aria-label="Faster">+</button>
+    <button class="mini" id="fsDn" aria-label="Smaller text">A−</button><button class="mini" id="fsUp" aria-label="Bigger text">A+</button>
+  </div>
+  <div class="row2">
+    <button class="ib" data-open="scriptS" aria-label="Script"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg><small>Script</small></button>
+    <button class="ib" id="micB" aria-label="Voice"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/></svg><small>Voice</small></button>
+    <button class="ib" id="playB" aria-label="Play"><svg viewBox="0 0 24 24" id="playI"><path d="M8 5v14l11-7z"/></svg></button>
+    <button class="ib" id="recB" aria-label="Record"><i></i></button>
+    <button class="ib" id="flipB" aria-label="Switch camera"><svg viewBox="0 0 24 24"><path d="M20 7h-3l-2-3H9L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/><path d="M9 13a3 3 0 0 1 5.6-1.5M15 13a3 3 0 0 1-5.6 1.5M14.6 9.5v2h-2M9.4 16.5v-2h2"/></svg><small>Camera</small></button>
+    <button class="ib" data-open="setS" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><small>Settings</small></button>
+    <button class="ib" id="hideB" aria-label="Hide panels"><svg viewBox="0 0 24 24"><path d="M17.9 17.9A10 10 0 0 1 12 20c-7 0-10-8-10-8a18 18 0 0 1 4.1-5.9M9.9 4.2A9 9 0 0 1 12 4c7 0 10 8 10 8a18 18 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2M2 2l20 20"/></svg><small>Hide</small></button>
+  </div>
+</nav>
+<button id="showUi" aria-label="Show panels"><svg viewBox="0 0 24 24"><path d="M2 12s3-8 10-8 10 8 10 8-3 8-10 8-10-8-10-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
+
+<div id="back"></div>
+
+<section class="sheet" id="scriptS" aria-label="Script">
+  <div class="sh"><h2><em>SCRIPT</em>Your script</h2><button class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="sb">
+    <textarea id="scriptIn" placeholder="Paste your script here…"></textarea>
+    <div class="meta" id="scriptMeta"></div>
+    <div class="btns">
+      <button class="btn gold" id="useScript">Use this script</button>
+      <label class="btn" for="fileIn">Open .txt file</label><input type="file" id="fileIn" accept=".txt,text/plain" hidden>
+      <button class="btn" id="pasteB">Paste</button>
+      <button class="btn red" id="clearB">Clear</button>
+    </div>
+  </div>
+</section>
+
+<section class="sheet" id="setS" aria-label="Settings">
+  <div class="sh"><h2><em>TELEPROMPTER</em>Settings</h2><button class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="sb">
+    <div class="grp"><h3>TEXT</h3>
+      <div class="set"><label for="sFs">Font size</label><input type="range" id="sFs" min="22" max="110" step="1"><output id="oFs"></output></div>
+      <div class="set"><label for="sLh">Line spacing</label><input type="range" id="sLh" min="1.1" max="2.2" step="0.05"><output id="oLh"></output></div>
+      <div class="set"><label for="sPh">Text area height<small>Keep it near the camera so your eyes stay on the lens</small></label><input type="range" id="sPh" min="20" max="80" step="1"><output id="oPh"></output></div>
+      <div class="set"><label for="sFocus">Reading line (gold line)</label><input type="range" id="sFocus" min="10" max="60" step="1"><output id="oFocus"></output></div>
+      <div class="set"><label for="sAlign">Alignment</label><select id="sAlign"><option value="l">Left</option><option value="c">Center</option></select></div>
+      <div class="set"><label for="sDim">Dim words already read</label><span class="sw"><input type="checkbox" id="sDim"><i></i></span></div>
+      <div class="set"><label for="sMirX">Mirror text<small>For glass (beam-splitter) teleprompters</small></label><span class="sw"><input type="checkbox" id="sMirX"><i></i></span></div>
+      <div class="set"><label for="sMirY">Flip upside down</label><span class="sw"><input type="checkbox" id="sMirY"><i></i></span></div>
+    </div>
+    <div class="grp"><h3>SCROLL</h3>
+      <div class="set"><label for="sSp">Auto scroll speed</label><input type="range" id="sSp" min="10" max="250" step="5"><output id="oSp"></output></div>
+      <div class="set"><label for="sLead">Voice mode look-ahead<small>How far ahead of the spoken word to show</small></label><input type="range" id="sLead" min="0" max="3" step="0.5"><output id="oLead"></output></div>
+    </div>
+    <div class="grp"><h3>VOICE</h3>
+      <div class="set"><label for="sWake">Require wake word<small>Only commands like "चतुर रुको" will work, so words in your script never trigger a command</small></label><span class="sw"><input type="checkbox" id="sWake"><i></i></span></div>
+      <div class="set"><label for="sWord">Wake word</label><input type="text" id="sWord" maxlength="20"></div>
+      <div class="set"><label for="sHeard">Show "Heard" bar</label><span class="sw"><input type="checkbox" id="sHeard"><i></i></span></div>
+      <div class="set"><label for="sRecVoice">Keep voice on while recording<small>Some phones can't do both together; turn this off if so</small></label><span class="sw"><input type="checkbox" id="sRecVoice"><i></i></span></div>
+    </div>
+    <div class="grp"><h3>CAMERA</h3>
+      <div class="set"><label for="sCam">Show camera</label><span class="sw"><input type="checkbox" id="sCam"><i></i></span></div>
+      <div class="set"><label for="sRes">Video quality</label><select id="sRes"><option value="1080">1080p (Full HD)</option><option value="720">720p (HD)</option><option value="2160">4K (if phone supports)</option></select></div>
+      <div class="set"><label for="sShade">Camera dimming<small>Makes the text easier to read</small></label><input type="range" id="sShade" min="0" max="0.9" step="0.05"><output id="oShade"></output></div>
+      <div class="set"><label for="sCd">Countdown before recording</label><select id="sCd"><option value="0">Off</option><option value="3">3 seconds</option><option value="5">5 seconds</option></select></div>
+    </div>
+    <div class="btns"><button class="btn gold" data-open="helpS">Hindi voice commands</button><button class="btn" id="fsB">Full screen</button></div>
+  </div>
+</section>
+
+<section class="sheet" id="helpS" aria-label="Voice commands">
+  <div class="sh"><h2><em>VOICE COMMANDS</em>Speak in Hindi</h2><button class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="sb">
+    <p class="meta" id="wakeHint" style="margin-top:0"></p>
+    <div class="cmd" id="cmdList"></div>
+    <div class="note">No need to say anything while reading. In Voice mode the script moves up on its own as you read. Say a command separately, with a small pause before it.</div>
+    <div class="note">Voice recognition needs Chrome and internet. The first time, tap "Allow" for camera and microphone.</div>
+  </div>
+</section>
+
+<section class="sheet" id="doneS" aria-label="Recording ready">
+  <div class="sh"><h2><em>RECORDING</em>Recording ready</h2><button class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="sb">
+    <video id="recVid" controls playsinline></video>
+    <div class="meta" id="recMeta"></div>
+    <div class="btns"><a class="btn gold" id="saveA" download>Save to phone</a><button class="btn" id="shareB">Share</button><button class="btn red" id="delB">Delete</button></div>
+    <div class="note">Saved videos go to your phone's Downloads folder.</div>
+  </div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const body=document.body,txt=$('txt'),prompter=$('prompter'),pWrap=$('pWrap'),cam=$('cam');
+
+/* ---------- settings ---------- */
+const DEF={fs:44,lh:1.45,ph:42,focus:28,align:'l',dim:true,mirX:false,mirY:false,sp:60,lead:0.5,mode:'voice',wake:true,word:'चतुर',heard:true,recVoice:true,cam:true,res:'1080',shade:0.55,cd:3,facing:'user'};
+let S={...DEF};
+try{Object.assign(S,JSON.parse(localStorage.getItem('ctp_set')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('ctp_set',JSON.stringify(S))}catch(e){}};
+
+function apply(){
+  const r=document.documentElement.style;
+  r.setProperty('--fs',S.fs+'px');r.setProperty('--lh',S.lh);r.setProperty('--ph',S.ph+'vh');r.setProperty('--focus',S.focus+'%');r.setProperty('--shade',S.shade);
+  txt.classList.toggle('c',S.align==='c');txt.classList.toggle('dim',S.dim);
+  pWrap.classList.toggle('mirX',S.mirX);pWrap.classList.toggle('mirY',S.mirY);
+  $('heard').style.display=S.heard?'':'none';
+  $('spV').textContent=S.sp;
+  $('mVoice').classList.toggle('on',S.mode==='voice');$('mAuto').classList.toggle('on',S.mode==='auto');
+  syncForm();save();
+}
+const F=[['sFs','fs',v=>v+'px'],['sLh','lh',v=>(+v).toFixed(2)],['sPh','ph',v=>v+'%'],['sFocus','focus',v=>v+'%'],['sSp','sp',v=>v],['sLead','lead',v=>v+' line'],['sShade','shade',v=>Math.round(v*100)+'%']];
+const C=[['sDim','dim'],['sMirX','mirX'],['sMirY','mirY'],['sWake','wake'],['sHeard','heard'],['sRecVoice','recVoice'],['sCam','cam']];
+function syncForm(){
+  F.forEach(([id,k,f])=>{$(id).value=S[k];$('o'+id.slice(1)).textContent=f(S[k])});
+  C.forEach(([id,k])=>$(id).checked=!!S[k]);
+  $('sAlign').value=S.align;$('sRes').value=S.res;$('sCd').value=S.cd;$('sWord').value=S.word;
+  $('wakeHint').textContent=S.wake?`Say "${S.word}" before every command, e.g. "${S.word} रुको". (You can turn this off in Settings.)`:'Wake word is off: just say the command, e.g. "रुको".';
+}
+F.forEach(([id,k])=>$(id).addEventListener('input',e=>{S[k]=+e.target.value;apply();if(k==='fs'||k==='lh'||k==='ph'||k==='focus')reAnchor()}));
+C.forEach(([id,k])=>$(id).addEventListener('change',e=>{S[k]=e.target.checked;apply();if(k==='cam')startCam()}));
+$('sAlign').onchange=e=>{S.align=e.target.value;apply()};
+$('sRes').onchange=e=>{S.res=e.target.value;apply();startCam()};
+$('sCd').onchange=e=>{S.cd=+e.target.value;apply()};
+$('sWord').onchange=e=>{S.word=e.target.value.trim()||'चतुर';apply()};
+
+/* ---------- sheets ---------- */
+let openSheet=null;
+function open(id){closeS();openSheet=$(id);openSheet.classList.add('show');$('back').classList.add('show');if(id==='scriptS'){$('scriptIn').value=scriptText;meta()}}
+function closeS(){if(openSheet)openSheet.classList.remove('show');openSheet=null;$('back').classList.remove('show')}
+document.addEventListener('click',e=>{const o=e.target.closest('[data-open]');if(o){open(o.dataset.open);return}if(e.target.closest('[data-close]'))closeS()});
+$('back').onclick=closeS;
+
+/* ---------- toast ---------- */
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),1600)}
+
+/* ---------- script ---------- */
+const SAMPLE=`नमस्कार दोस्तों, चतुर ट्रेडर में आपका स्वागत है।
+
+This is a sample script. Tap the Script button to paste your own script.
+
+In Voice mode, turn on the mic and start reading. The lines move up on their own as you speak.
+
+To record, tap the red button or say "चतुर रिकॉर्डिंग शुरू".`;
+let scriptText=SAMPLE;
+try{const s=localStorage.getItem('ctp_script');if(s!==null)scriptText=s}catch(e){}
+let words=[];
+const norm=s=>s.normalize('NFC').toLowerCase().replace(/[\u093C\u200B-\u200D\uFEFF]/g,'').replace(/\u0901/g,'\u0902').replace(/[^\p{L}\p{M}\p{N}]+/gu,'');
+function esc(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function render(){
+  words=[];let i=0;
+  const html=scriptText.split(/\n\s*\n|\n/).map(par=>{
+    const parts=par.trim().split(/\s+/).filter(Boolean);if(!parts.length)return'';
+    return'<p>'+parts.map(w=>{const n=norm(w);words.push({n});return`<span class="w" data-i="${i++}">${esc(w)}</span>`}).join(' ')+'</p>';
+  }).join('');
+  txt.innerHTML=html;
+  txt.querySelectorAll('.w').forEach((el,k)=>words[k].el=el);
+  $('empty').style.display=words.length?'none':'grid';
+  cur=0;pos=0;prompter.scrollTop=0;mark();
+}
+function meta(){const t=$('scriptIn').value.trim(),n=t?t.split(/\s+/).length:0;const m=Math.round(n/130*10)/10;$('scriptMeta').textContent=`${n} words · about ${m} min to speak`}
+$('scriptIn').addEventListener('input',meta);
+$('useScript').onclick=()=>{scriptText=$('scriptIn').value;try{localStorage.setItem('ctp_script',scriptText)}catch(e){}render();closeS();toast('Script loaded')};
+$('clearB').onclick=()=>{$('scriptIn').value='';meta()};
+$('pasteB').onclick=async()=>{try{const t=await navigator.clipboard.readText();$('scriptIn').value=t;meta()}catch(e){toast('Long-press in the box to paste')}};
+$('fileIn').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('scriptIn').value=r.result;meta()};r.readAsText(f,'utf-8');e.target.value=''};
+
+/* ---------- scroll engine ---------- */
+let pos=0,cur=0,playing=false,userTouch=false,last=performance.now(),resumeVoice=false;
+const focusPx=()=>prompter.clientHeight*S.focus/100;
+function targetFor(i){const w=words[Math.min(i,words.length-1)];if(!w)return 0;const lead=S.lead*S.fs*S.lh;return Math.max(0,w.el.offsetTop-focusPx()+lead)}
+let target=0;
+function mark(){words.forEach((w,k)=>{w.el.classList.toggle('done',k<cur);w.el.classList.toggle('now',k===cur)})}
+function setCur(i){cur=Math.max(0,Math.min(words.length,i));mark();target=targetFor(cur)}
+function reAnchor(){requestAnimationFrame(()=>{target=targetFor(cur);if(S.mode==='auto')pos=Math.min(pos,prompter.scrollHeight)})}
+function curFromPos(){const y=pos+focusPx();let k=0;for(;k<words.length;k++)if(words[k].el.offsetTop+words[k].el.offsetHeight>y)break;return k}
+function tick(t){
+  const dt=Math.min(.1,(t-last)/1000);last=t;
+  if(!userTouch&&words.length){
+    if(S.mode==='auto'&&playing){pos+=S.sp*dt*(S.fs/44);const k=curFromPos();if(k!==cur){cur=k;mark()}}
+    else if(S.mode==='voice'){const tg=target;pos+=(tg-pos)*Math.min(1,dt*5)}
+    const max=prompter.scrollHeight-prompter.clientHeight;pos=Math.max(0,Math.min(pos,max));
+    if(Math.abs(prompter.scrollTop-pos)>.5)prompter.scrollTop=pos;
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+prompter.addEventListener('touchstart',()=>{userTouch=true},{passive:true});
+prompter.addEventListener('touchend',()=>{setTimeout(()=>{userTouch=false;pos=prompter.scrollTop;const k=curFromPos();cur=k;mark();target=targetFor(cur)},120)},{passive:true});
+prompter.addEventListener('wheel',()=>{pos=prompter.scrollTop;cur=curFromPos();mark();target=targetFor(cur)},{passive:true});
+prompter.addEventListener('dblclick',()=>togglePlay());
+txt.addEventListener('click',e=>{const w=e.target.closest('.w');if(!w)return;setCur(+w.dataset.i);if(S.mode==='auto'){pos=Math.max(0,w.offsetTop-focusPx())}toast('Jumped here')});
+
+function setPlay(p){playing=p;$('playI').innerHTML=p?'<path d="M7 5h3v14H7zM14 5h3v14h-3z"/>':'<path d="M8 5v14l11-7z"/>';$('playB').setAttribute('aria-label',p?'Pause':'Play');
+  if(S.mode==='voice'){if(p&&!listening)startVoice();}
+}
+function togglePlay(){setPlay(!playing)}
+$('playB').onclick=togglePlay;
+$('mVoice').onclick=()=>{S.mode='voice';apply();target=targetFor(cur);if(!listening)startVoice();toast('Voice scroll')};
+$('mAuto').onclick=()=>{S.mode='auto';apply();pos=prompter.scrollTop;toast('Auto scroll')};
+const spd=d=>{S.sp=Math.max(10,Math.min(250,S.sp+d));apply();toast('Speed '+S.sp)};
+const fsz=d=>{S.fs=Math.max(22,Math.min(110,S.fs+d));apply();reAnchor();toast('Font '+S.fs)};
+$('spUp').onclick=()=>spd(10);$('spDn').onclick=()=>spd(-10);
+$('fsUp').onclick=()=>fsz(4);$('fsDn').onclick=()=>fsz(-4);
+function jump(n){if(S.mode==='voice')setCur(cur+n);else{pos+=n*S.fs*S.lh*.9;cur=curFromPos();mark()}}
+function restart(){cur=0;pos=0;target=0;mark();prompter.scrollTop=0}
+
+/* ---------- camera + recording ---------- */
+let stream=null,camOk=false;
+async function startCam(){
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+  cam.classList.remove('on');
+  if(!S.cam){camOk=false;return}
+  const h={'720':720,'1080':1080,'2160':2160}[S.res],w=Math.round(h*16/9),port=innerHeight>innerWidth;
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:S.facing,width:{ideal:port?h:w},height:{ideal:port?w:h},frameRate:{ideal:30}},audio:false});
+    cam.srcObject=stream;cam.classList.add('on');cam.classList.toggle('mir',S.facing==='user');camOk=true;
+  }catch(e){camOk=false;toast('Allow camera & mic permission');console.warn(e)}
+}
+$('flipB').onclick=async()=>{if(rec){toast('Can\'t switch camera while recording');return}S.facing=S.facing==='user'?'environment':'user';save();await startCam();toast(S.facing==='user'?'Front camera':'Back camera')};
+
+let micStream=null,rec=null,chunks=[],recStart=0,recTimer=null,blobUrl=null,lastBlob=null,mime='';
+function pickMime(){const c=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];return c.find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m))||''}
+async function countdown(){if(!S.cd)return;const c=$('count');c.classList.add('show');for(let n=S.cd;n>0;n--){c.textContent=n;await new Promise(r=>setTimeout(r,1000))}c.classList.remove('show')}
+async function startRec(){
+  if(rec)return;
+  if(!camOk){await startCam();if(!camOk)return}
+  if(!window.MediaRecorder){toast('This browser cannot record');return}
+  closeS();await countdown();
+  if(!S.recVoice&&wantVoice){resumeVoice=true;stopVoice()}
+  mime=pickMime();chunks=[];
+  const br={'720':5e6,'1080':10e6,'2160':35e6}[S.res];
+  let recStream=stream;
+  try{micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});recStream=new MediaStream([...stream.getVideoTracks(),...micStream.getAudioTracks()])}catch(e){toast('Mic not available, recording video only')}
+  try{rec=new MediaRecorder(recStream,mime?{mimeType:mime,videoBitsPerSecond:br,audioBitsPerSecond:192000}:{})}catch(e){rec=new MediaRecorder(recStream)}
+  rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  rec.onstop=finishRec;
+  rec.start(1000);recStart=Date.now();body.classList.add('recording');
+  recTimer=setInterval(()=>{const s=Math.floor((Date.now()-recStart)/1000);$('recT').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')},500);
+  if(S.mode==='auto')setPlay(true);
+  toast('Recording started');
+}
+function stopRec(){if(!rec)return;rec.stop();clearInterval(recTimer);body.classList.remove('recording');toast('Recording stopped');if(S.mode==='auto')setPlay(false)}
+function finishRec(){
+  if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null}
+  const type=(rec.mimeType||mime||'video/webm').split(';')[0];rec=null;
+  lastBlob=new Blob(chunks,{type});if(blobUrl)URL.revokeObjectURL(blobUrl);blobUrl=URL.createObjectURL(lastBlob);
+  const ext=type.includes('mp4')?'mp4':'webm',d=new Date(),p=n=>String(n).padStart(2,'0');
+  const name=`ChaturTrader_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.${ext}`;
+  $('recVid').src=blobUrl;$('saveA').href=blobUrl;$('saveA').download=name;$('saveA').dataset.name=name;
+  $('recMeta').textContent=`${name} · ${(lastBlob.size/1048576).toFixed(1)} MB · ${$('recT').textContent}`;
+  open('doneS');
+  if(resumeVoice){resumeVoice=false;startVoice()}
+}
+$('recB').onclick=()=>rec?stopRec():startRec();
+$('shareB').onclick=async()=>{try{const f=new File([lastBlob],$('saveA').dataset.name,{type:lastBlob.type});if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:'Chatur Trader'});else toast('Sharing not supported, please save')}catch(e){}};
+$('delB').onclick=()=>{if(blobUrl)URL.revokeObjectURL(blobUrl);blobUrl=null;lastBlob=null;$('recVid').removeAttribute('src');closeS();toast('Deleted')};
+
+/* ---------- voice ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let recog=null,listening=false,wantVoice=false,lastCmdAt=0;
+function micUi(state,msg){const c=$('micChip');c.classList.toggle('live',state==='live');c.classList.toggle('err',state==='err');$('micT').textContent=msg;$('micB').classList.toggle('on',state==='live')}
+function startVoice(){
+  if(!SR){micUi('err','Voice not supported');toast('Open in Chrome on Android');return}
+  if(wantVoice&&recog)return;wantVoice=true;
+  recog=new SR();recog.lang='hi-IN';recog.continuous=true;recog.interimResults=true;recog.maxAlternatives=1;
+  recog.onstart=()=>{listening=true;micUi('live','Listening')};
+  recog.onresult=onResult;
+  recog.onerror=e=>{if(e.error!=='no-speech'&&e.error!=='aborted')$('heardT').textContent='Error: '+e.error;
+    if(e.error==='not-allowed'||e.error==='service-not-allowed'){wantVoice=false;micUi('err','No mic permission');toast('Allow microphone permission')}
+    else if(e.error==='network'){micUi('err','Needs internet')}
+    else if(e.error==='audio-capture'){micUi('err','Mic busy')}
+  };
+  recog.onend=()=>{listening=false;if(wantVoice)setTimeout(()=>{if(wantVoice&&!listening)try{recog.start()}catch(e){}},200);else micUi('','Mic off')};
+  try{recog.start()}catch(e){}
+}
+function stopVoice(){wantVoice=false;if(recog)try{recog.stop()}catch(e){}listening=false;micUi('','Mic off')}
+$('micB').onclick=()=>{if(wantVoice){stopVoice();toast('Voice off')}else{startVoice();toast('Voice on')}};
+$('micChip').onclick=()=>$('micB').click();
+
+const lev=(a,b)=>{if(a===b)return 0;const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let p=Array.from({length:n+1},(_,j)=>j);for(let i=1;i<=m;i++){let q=[i];for(let j=1;j<=n;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=q}return p[n]};
+const skel=x=>x.replace(/[\u093E-\u094D\u0902\u0903\u0901]/g,'');
+const sim=(a,b)=>{if(!a||!b)return false;if(a===b)return true;const sa=skel(a),sb=skel(b);if(sa.length>=2&&sa===sb)return true;const L=Math.max(a.length,b.length);if(L<3)return false;return 1-lev(a,b)/L>=0.65||(sa.length>=3&&1-lev(sa,sb)/Math.max(sa.length,sb.length)>=0.75)};
+function follow(text){
+  if(S.mode!=='voice'||!playing||!words.length)return;
+  const t=text.split(/\s+/).map(norm).filter(Boolean).slice(-6);if(!t.length)return;
+  const last=t[t.length-1];let best=-1,bs=0,bd=1e9;
+  const lo=Math.max(0,cur-3),hi=Math.min(words.length-1,cur+30);
+  for(let j=lo;j<=hi;j++){
+    if(!sim(last,words[j].n))continue;
+    let m=1;for(let k=t.length-2,d=1;k>=0&&d<5;k--,d++){const a=t[k];for(let q=Math.max(0,j-6);q<j;q++)if(sim(a,words[q].n)){m++;break}}
+    const dist=Math.abs(j-cur);
+    const ok=m>=2||(dist<=4&&last.length>=2)||(dist<=8&&last.length>=5);
+    if(!ok)continue;
+    if(m>bs||(m===bs&&dist<bd)){best=j;bs=m;bd=dist}
+  }
+  if(best>=0&&best+1>cur-1)setCur(best+1);
+}
+const CMDS=[
+ {k:['रिकॉर्डिंग शुरू','रिकॉर्डिंग चालू','रिकॉर्ड शुरू','रिकॉर्डिंग स्टार्ट','रिकॉर्ड करो'],d:'Start recording',f:()=>startRec()},
+ {k:['रिकॉर्डिंग बंद','रिकॉर्डिंग रोको','रिकॉर्ड बंद','रिकॉर्डिंग स्टॉप'],d:'Stop recording',f:()=>stopRec()},
+ {k:['शुरुआत से','फिर से','दोबारा','शुरू से'],d:'Back to start',f:()=>{restart();toast('From the start')}},
+ {k:['स्पीड बढ़ाओ','तेज करो','तेज़','तेज'],d:'Auto speed faster',f:()=>spd(15)},
+ {k:['स्पीड कम','धीरे करो','धीरे'],d:'Auto speed slower',f:()=>spd(-15)},
+ {k:['अक्षर बड़े','बड़ा करो','बड़ा'],d:'Bigger text',f:()=>fsz(6)},
+ {k:['अक्षर छोटे','छोटा करो','छोटा'],d:'Smaller text',f:()=>fsz(-6)},
+ {k:['पीछे जाओ','पीछे','ऊपर'],d:'Go back',f:()=>{jump(-8);toast('Back')}},
+ {k:['आगे जाओ','आगे','नीचे'],d:'Go forward',f:()=>{jump(8);toast('Forward')}},
+ {k:['कैमरा बदलो','कैमरा बदल'],d:'Switch front/back camera',f:()=>$('flipB').click()},
+ {k:['ऑटो मोड','ऑटो'],d:'Auto scroll mode',f:()=>$('mAuto').click()},
+ {k:['आवाज़ मोड','वॉइस मोड'],d:'Voice scroll mode',f:()=>$('mVoice').click()},
+ {k:['छुपाओ','छिपाओ'],d:'Hide panels',f:()=>hideUi(true)},
+ {k:['दिखाओ'],d:'Show panels',f:()=>hideUi(false)},
+ {k:['शुरू करो','शुरू','चालू','स्टार्ट','चलो'],d:'Start scrolling',f:()=>{setPlay(true);toast('Started')}},
+ {k:['रुको','रोको','रुक जाओ','स्टॉप','ठहरो'],d:'Pause scrolling',f:()=>{setPlay(false);toast('Paused')}}
+];
+CMDS.forEach(c=>c.n=c.k.map(norm));
+function tryCmd(text){
+  if(Date.now()-lastCmdAt<1200)return false;
+  let toks=text.split(/\s+/).map(norm).filter(Boolean);
+  if(S.wake){const w=norm(S.word);const i=toks.findIndex(x=>sim(x,w));if(i<0)return false;toks=toks.slice(i+1)}
+  if(!toks.length||toks.length>4)return false;
+  const joined=toks.join('');
+  for(const c of CMDS)for(const n of c.n){if(joined===n||(joined.startsWith(n)&&joined.length-n.length<=4)){lastCmdAt=Date.now();c.f();return true}}
+  return false;
+}
+function onResult(e){
+  let interim='';
+  for(let i=e.resultIndex;i<e.results.length;i++){
+    const r=e.results[i],t=r[0].transcript.trim();
+    if(r.isFinal){$('heardT').textContent=t||'—';if(!tryCmd(t))follow(t)}
+    else interim=t;
+  }
+  if(interim){$('heardT').textContent=interim;if(!(S.wake&&interim.split(/\s+/).map(norm).some(x=>sim(x,norm(S.word)))))follow(interim)}
+}
+
+/* ---------- UI hide / misc ---------- */
+function hideUi(h){body.classList.toggle('hideui',h)}
+$('hideB').onclick=()=>{hideUi(true);toast('Tap the eye button (bottom right) to show again')};
+$('showUi').onclick=()=>hideUi(false);
+$('fsB').onclick=async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen()}catch(e){toast('Full screen not available')}};
+let wl=null;async function wake(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){wake();if(S.cam&&!stream)startCam()}});
+addEventListener('keydown',e=>{if(e.target.matches('textarea,input'))return;
+  if(e.key===' '||e.key==='Enter'){e.preventDefault();togglePlay()}
+  else if(e.key==='ArrowDown'||e.key==='PageDown'||e.key==='AudioVolumeDown'){e.preventDefault();jump(8)}
+  else if(e.key==='ArrowUp'||e.key==='PageUp'||e.key==='AudioVolumeUp'){e.preventDefault();jump(-8)}
+  else if(e.key==='r'){rec?stopRec():startRec()}});
+let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(reAnchor,200)});
+
+$('cmdList').innerHTML=CMDS.map(c=>`<b>${esc(c.k[0])}</b><span>${esc(c.d)}</span>`).join('');
+apply();render();if(S.mode==='voice')setPlay(true);
+startCam().then(()=>{if(S.mode==='voice')startVoice()});
+wake();
+}
+</script>
+</body>
+</html>
