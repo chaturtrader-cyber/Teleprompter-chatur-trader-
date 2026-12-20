@@ -236,10 +236,25 @@ select,input[type=text]{height:40px;border-radius:12px;border:1px solid rgba(242
     <video id="recVid" controls playsinline></video>
     <div class="meta" id="recMeta"></div>
     <div class="btns"><a class="btn gold" id="saveA" download>Save to phone</a><button class="btn" id="shareB">Share</button><button class="btn red" id="delB">Delete</button></div>
-    <div class="note">Saved videos go to your phone's Downloads folder.</div>
+    <div class="note" id="saveNote">Saved videos go to your phone's Downloads folder.</div>
   </div>
 </section>
 
+<script>
+/* In the Android app, voice comes from Android's own speech recognizer */
+if(window.AndroidApp){
+  class NativeSR{constructor(){this.lang='hi-IN';this.continuous=true;this.interimResults=true}
+    start(){window.__nsr=this;AndroidApp.speechStart(this.lang)}
+    stop(){AndroidApp.speechStop()}
+    abort(){AndroidApp.speechStop()}}
+  window.__ns=(ev,t)=>{const r=window.__nsr;if(!r)return;
+    if(ev==='start')r.onstart&&r.onstart();
+    else if(ev==='partial'||ev==='result')r.onresult&&r.onresult({resultIndex:0,results:[{isFinal:ev==='result',0:{transcript:t}}]});
+    else if(ev==='error')r.onerror&&r.onerror({error:t});
+    else if(ev==='end')r.onend&&r.onend()};
+  window.SpeechRecognition=NativeSR;
+}
+</script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -279,7 +294,8 @@ $('sWord').onchange=e=>{S.word=e.target.value.trim()||'चतुर';apply()};
 /* ---------- sheets ---------- */
 let openSheet=null;
 function open(id){closeS();openSheet=$(id);openSheet.classList.add('show');$('back').classList.add('show');if(id==='scriptS'){$('scriptIn').value=scriptText;meta()}}
-function closeS(){if(openSheet)openSheet.classList.remove('show');openSheet=null;$('back').classList.remove('show')}
+function closeS(){const was=openSheet;if(openSheet)openSheet.classList.remove('show');openSheet=null;$('back').classList.remove('show');if(was&&was.id==='doneS'){$('recVid').pause();if(resumeAfterSheet){resumeAfterSheet=false;startVoice()}}}
+window.__appBack=()=>{if(openSheet){closeS();return true}if(body.classList.contains('hideui')){hideUi(false);return true}return false};
 document.addEventListener('click',e=>{const o=e.target.closest('[data-open]');if(o){open(o.dataset.open);return}if(e.target.closest('[data-close]'))closeS()});
 $('back').onclick=closeS;
 
@@ -341,6 +357,7 @@ prompter.addEventListener('touchstart',()=>{userTouch=true},{passive:true});
 prompter.addEventListener('touchend',()=>{setTimeout(()=>{userTouch=false;pos=prompter.scrollTop;const k=curFromPos();cur=k;mark();target=targetFor(cur)},120)},{passive:true});
 prompter.addEventListener('wheel',()=>{pos=prompter.scrollTop;cur=curFromPos();mark();target=targetFor(cur)},{passive:true});
 prompter.addEventListener('dblclick',()=>togglePlay());
+txt.addEventListener('click',e=>{const w=e.target.closest('.w');if(!w)return;setCur(+w.dataset.i);if(S.mode==='auto'){pos=Math.max(0,w.offsetTop-focusPx())}toast('Jumped here')});
 
 function setPlay(p){playing=p;$('playI').innerHTML=p?'<path d="M7 5h3v14H7zM14 5h3v14h-3z"/>':'<path d="M8 5v14l11-7z"/>';$('playB').setAttribute('aria-label',p?'Pause':'Play');
   if(S.mode==='voice'){if(p&&!listening)startVoice();}
@@ -364,15 +381,19 @@ async function startCam(){
   if(!S.cam){camOk=false;return}
   const h={'720':720,'1080':1080,'2160':2160}[S.res],w=Math.round(h*16/9),port=innerHeight>innerWidth;
   try{
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:S.facing,width:{ideal:port?h:w},height:{ideal:port?w:h},frameRate:{ideal:30}},audio:{echoCancellation:true,noiseSuppression:true}});
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:S.facing,width:{ideal:port?h:w},height:{ideal:port?w:h},frameRate:{ideal:30}},audio:false});
     cam.srcObject=stream;cam.classList.add('on');cam.classList.toggle('mir',S.facing==='user');camOk=true;
   }catch(e){camOk=false;toast('Allow camera & mic permission');console.warn(e)}
 }
 $('flipB').onclick=async()=>{if(rec){toast('Can\'t switch camera while recording');return}S.facing=S.facing==='user'?'environment':'user';save();await startCam();toast(S.facing==='user'?'Front camera':'Back camera')};
 
-let rec=null,chunks=[],recStart=0,recTimer=null,blobUrl=null,lastBlob=null,mime='';
+let micStream=null,rec=null,chunks=[],recStart=0,recTimer=null,blobUrl=null,lastBlob=null,mime='';
 function pickMime(){const c=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];return c.find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m))||''}
 async function countdown(){if(!S.cd)return;const c=$('count');c.classList.add('show');for(let n=S.cd;n>0;n--){c.textContent=n;await new Promise(r=>setTimeout(r,1000))}c.classList.remove('show')}
+const APP=!!window.AndroidApp;
+let nativeUri='',savedUri='',q=Promise.resolve(),recName='';
+const b64=blob=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(String(f.result).split(',')[1]||'');f.readAsDataURL(blob)});
+function stamp(ext){const d=new Date(),p=n=>String(n).padStart(2,'0');return `ChaturTrader_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`}
 async function startRec(){
   if(rec)return;
   if(!camOk){await startCam();if(!camOk)return}
@@ -381,28 +402,38 @@ async function startRec(){
   if(!S.recVoice&&wantVoice){resumeVoice=true;stopVoice()}
   mime=pickMime();chunks=[];
   const br={'720':5e6,'1080':10e6,'2160':35e6}[S.res];
-  try{rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:br,audioBitsPerSecond:192000}:{})}catch(e){rec=new MediaRecorder(stream)}
-  rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
-  rec.onstop=finishRec;
+  let recStream=stream;
+  try{micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});recStream=new MediaStream([...stream.getVideoTracks(),...micStream.getAudioTracks()])}catch(e){toast('Mic not available, recording video only')}
+  try{rec=new MediaRecorder(recStream,mime?{mimeType:mime,videoBitsPerSecond:br,audioBitsPerSecond:192000}:{})}catch(e){rec=new MediaRecorder(recStream)}
+  const type=(rec.mimeType||mime||'video/webm').split(';')[0];
+  recName=stamp(type.includes('mp4')?'mp4':'webm');
+  nativeUri='';savedUri='';q=Promise.resolve();
+  if(APP){try{nativeUri=AndroidApp.recBegin(recName,type)||''}catch(e){nativeUri=''}}
+  rec.ondataavailable=e=>{if(!e.data||!e.data.size)return;chunks.push(e.data);if(nativeUri){const d=e.data;q=q.then(()=>b64(d)).then(x=>{AndroidApp.recChunk(x)})}};
+  rec.onstop=()=>{q.then(finishRec)};
   rec.start(1000);recStart=Date.now();body.classList.add('recording');
   recTimer=setInterval(()=>{const s=Math.floor((Date.now()-recStart)/1000);$('recT').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')},500);
   if(S.mode==='auto')setPlay(true);
   toast('Recording started');
 }
 function stopRec(){if(!rec)return;rec.stop();clearInterval(recTimer);body.classList.remove('recording');toast('Recording stopped');if(S.mode==='auto')setPlay(false)}
+let resumeAfterSheet=false;
 function finishRec(){
+  if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null}
   const type=(rec.mimeType||mime||'video/webm').split(';')[0];rec=null;
-  lastBlob=new Blob(chunks,{type});if(blobUrl)URL.revokeObjectURL(blobUrl);blobUrl=URL.createObjectURL(lastBlob);
-  const ext=type.includes('mp4')?'mp4':'webm',d=new Date(),p=n=>String(n).padStart(2,'0');
-  const name=`ChaturTrader_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.${ext}`;
-  $('recVid').src=blobUrl;$('saveA').href=blobUrl;$('saveA').download=name;$('saveA').dataset.name=name;
-  $('recMeta').textContent=`${name} · ${(lastBlob.size/1048576).toFixed(1)} MB · ${$('recT').textContent}`;
+  lastBlob=new Blob(chunks,{type});chunks=[];if(blobUrl)URL.revokeObjectURL(blobUrl);blobUrl=URL.createObjectURL(lastBlob);
+  if(nativeUri){try{savedUri=AndroidApp.recEnd()||''}catch(e){savedUri=''}}
+  $('recVid').src=blobUrl;$('saveA').href=blobUrl;$('saveA').download=recName;$('saveA').dataset.name=recName;
+  const size=(lastBlob.size/1048576).toFixed(1)+' MB · '+$('recT').textContent;
+  if(savedUri){$('saveA').style.display='none';$('saveNote').textContent='Saved automatically to Gallery → Movies/ChaturTrader.';$('recMeta').textContent=recName+' · '+size}
+  else{$('saveA').style.display='';$('saveNote').textContent="Saved videos go to your phone's Downloads folder.";$('recMeta').textContent=recName+' · '+size}
+  if(resumeVoice){resumeVoice=false;wantVoice=true}
+  if(wantVoice){resumeAfterSheet=true;stopVoice()}
   open('doneS');
-  if(resumeVoice){resumeVoice=false;startVoice()}
 }
 $('recB').onclick=()=>rec?stopRec():startRec();
-$('shareB').onclick=async()=>{try{const f=new File([lastBlob],$('saveA').dataset.name,{type:lastBlob.type});if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:'Chatur Trader'});else toast('Sharing not supported, please save')}catch(e){}};
-$('delB').onclick=()=>{if(blobUrl)URL.revokeObjectURL(blobUrl);blobUrl=null;lastBlob=null;$('recVid').removeAttribute('src');closeS();toast('Deleted')};
+$('shareB').onclick=async()=>{if(APP&&savedUri){AndroidApp.share(savedUri);return}try{const f=new File([lastBlob],$('saveA').dataset.name,{type:lastBlob.type});if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:'Chatur Trader'});else toast('Sharing not supported, please save')}catch(e){}};
+$('delB').onclick=()=>{if(APP&&savedUri){try{AndroidApp.deleteVideo(savedUri)}catch(e){}savedUri=''}if(blobUrl)URL.revokeObjectURL(blobUrl);blobUrl=null;lastBlob=null;$('recVid').removeAttribute('src');closeS();toast('Deleted')};
 
 /* ---------- voice ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -414,7 +445,7 @@ function startVoice(){
   recog=new SR();recog.lang='hi-IN';recog.continuous=true;recog.interimResults=true;recog.maxAlternatives=1;
   recog.onstart=()=>{listening=true;micUi('live','Listening')};
   recog.onresult=onResult;
-  recog.onerror=e=>{
+  recog.onerror=e=>{if(e.error!=='no-speech'&&e.error!=='aborted')$('heardT').textContent='Error: '+e.error;
     if(e.error==='not-allowed'||e.error==='service-not-allowed'){wantVoice=false;micUi('err','No mic permission');toast('Allow microphone permission')}
     else if(e.error==='network'){micUi('err','Needs internet')}
     else if(e.error==='audio-capture'){micUi('err','Mic busy')}
@@ -427,7 +458,8 @@ $('micB').onclick=()=>{if(wantVoice){stopVoice();toast('Voice off')}else{startVo
 $('micChip').onclick=()=>$('micB').click();
 
 const lev=(a,b)=>{if(a===b)return 0;const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let p=Array.from({length:n+1},(_,j)=>j);for(let i=1;i<=m;i++){let q=[i];for(let j=1;j<=n;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=q}return p[n]};
-const sim=(a,b)=>{if(!a||!b)return false;if(a===b)return true;const L=Math.max(a.length,b.length);if(L<3)return false;return 1-lev(a,b)/L>=0.7};
+const skel=x=>x.replace(/[\u093E-\u094D\u0902\u0903\u0901]/g,'');
+const sim=(a,b)=>{if(!a||!b)return false;if(a===b)return true;const sa=skel(a),sb=skel(b);if(sa.length>=2&&sa===sb)return true;const L=Math.max(a.length,b.length);if(L<3)return false;return 1-lev(a,b)/L>=0.65||(sa.length>=3&&1-lev(sa,sb)/Math.max(sa.length,sb.length)>=0.75)};
 function follow(text){
   if(S.mode!=='voice'||!playing||!words.length)return;
   const t=text.split(/\s+/).map(norm).filter(Boolean).slice(-6);if(!t.length)return;
