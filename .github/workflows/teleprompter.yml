@@ -1,0 +1,34 @@
+name: Build Teleprompter APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['native-app/**', '.github/workflows/teleprompter.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build APK
+        working-directory: native-app
+        run: gradle assembleDebug --no-daemon "-PappVersion=${{ github.run_number }}"
+      - name: Rename APK
+        run: cp native-app/app/build/outputs/apk/debug/app-debug.apk ChaturTeleprompter.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: teleprompter-pro-v${{ github.run_number }}
+          name: Chatur Teleprompter PRO v${{ github.run_number }}
+          make_latest: true
+          body: |
+            Native Android teleprompter – CameraX recording (Gallery → Movies/ChaturTrader) + Hindi voice scroll.
+            Download ChaturTeleprompter.apk below.
+          files: ChaturTeleprompter.apk

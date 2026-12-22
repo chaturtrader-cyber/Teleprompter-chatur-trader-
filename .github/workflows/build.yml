@@ -1,8 +1,9 @@
-name: Build APK
+name: Build Whiteboard APK
 on:
   workflow_dispatch:
   push:
     branches: [main]
+    paths: ['whiteboard.html', 'android-app.zip', '.github/workflows/build.yml']
 permissions:
   contents: write
 jobs:
@@ -12,11 +13,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - app: teleprompter
-            title: Chatur Teleprompter
-            id: com.chaturtrader.teleprompter
-            html: index.html
-            apk: ChaturTeleprompter.apk
           - app: whiteboard
             title: Chatur Whiteboard
             id: com.chaturtrader.whiteboard
