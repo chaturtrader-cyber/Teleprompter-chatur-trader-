@@ -2,6 +2,7 @@ package com.chaturtrader.teleprompter;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -20,6 +21,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -37,6 +39,9 @@ import java.util.ArrayList;
 
 public class MainActivity extends Activity {
     private static final int REQ_PERMS = 7;
+    private static final int REQ_FILE = 8;
+    private ValueCallback<Uri[]> fileCb;
+    private PermissionRequest pendingReq;
     private static final String START_URL = "https://appassets.androidplatform.net/assets/index.html";
 
     private WebView web;
@@ -81,13 +86,41 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
-                main.post(() -> request.grant(request.getResources()));
+                main.post(() -> {
+                    if (needPerms()) {
+                        pendingReq = request;
+                        askPerms();
+                    } else {
+                        request.grant(request.getResources());
+                    }
+                });
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                if (fileCb != null) fileCb.onReceiveValue(null);
+                fileCb = cb;
+                boolean images = true;
+                String[] acc = params.getAcceptTypes();
+                if (acc == null || acc.length == 0) images = false;
+                else for (String a : acc) for (String one : a.split(",")) { if (!one.trim().startsWith("image/")) images = false; }
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType(images ? "image/*" : "*/*");
+                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+                try {
+                    startActivityForResult(Intent.createChooser(i, "Choose file"), REQ_FILE);
+                } catch (ActivityNotFoundException e) {
+                    fileCb = null;
+                    return false;
+                }
+                return true;
             }
         });
         web.addJavascriptInterface(new Bridge(), "AndroidApp");
 
         if (needPerms()) {
-            requestPermissions(new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, REQ_PERMS);
+            askPerms();
         }
         web.loadUrl(START_URL);
     }
@@ -97,10 +130,76 @@ public class MainActivity extends Activity {
                 || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED;
     }
 
+    private boolean asked = false;
+
+    private void askPerms() {
+        boolean blocked = asked
+                && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
+                && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA);
+        if (blocked) {
+            // user chose "Don't allow" before: Android will not show the popup again, open app settings
+            try {
+                Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", getPackageName(), null));
+                startActivity(i);
+                android.widget.Toast.makeText(this, "Permissions > Camera & Microphone > Allow", android.widget.Toast.LENGTH_LONG).show();
+            } catch (Exception ignored) { }
+            if (pendingReq != null) { pendingReq.deny(); pendingReq = null; }
+            return;
+        }
+        asked = true;
+        requestPermissions(new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, REQ_PERMS);
+    }
+
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_PERMS) web.reload();
+        if (requestCode != REQ_PERMS) return;
+        boolean camGranted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+        if (pendingReq != null) {
+            if (camGranted) pendingReq.grant(pendingReq.getResources()); else pendingReq.deny();
+            pendingReq = null;
+        }
+        if (camGranted) web.evaluateJavascript("window.camRetry&&camRetry()", null);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_FILE || fileCb == null) return;
+        Uri[] result = null;
+        if (resultCode == RESULT_OK && data != null) {
+            if (data.getClipData() != null) {
+                int n = data.getClipData().getItemCount();
+                result = new Uri[n];
+                for (int k = 0; k < n; k++) result[k] = data.getClipData().getItemAt(k).getUri();
+            } else if (data.getData() != null) {
+                result = new Uri[]{data.getData()};
+            }
+        }
+        fileCb.onReceiveValue(result);
+        fileCb = null;
+    }
+
+    private Uri saveBytes(String name, String mime, byte[] bytes) throws Exception {
+        ContentResolver cr = getContentResolver();
+        ContentValues v = new ContentValues();
+        Uri coll;
+        if (mime != null && mime.startsWith("image/")) {
+            v.put(MediaStore.Images.Media.DISPLAY_NAME, name);
+            v.put(MediaStore.Images.Media.MIME_TYPE, mime);
+            v.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/ChaturTrader");
+            coll = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        } else {
+            v.put(MediaStore.Downloads.DISPLAY_NAME, name);
+            v.put(MediaStore.Downloads.MIME_TYPE, mime == null || mime.isEmpty() ? "application/octet-stream" : mime);
+            v.put(MediaStore.Downloads.RELATIVE_PATH, "Download/ChaturTrader");
+            coll = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        }
+        Uri u = cr.insert(coll, v);
+        if (u == null) throw new Exception("insert failed");
+        try (OutputStream o = cr.openOutputStream(u)) { o.write(bytes); }
+        return u;
     }
 
     @SuppressWarnings("deprecation")
@@ -134,6 +233,8 @@ public class MainActivity extends Activity {
         paused = false;
         // let the page restart voice if it wants it
         send("end", "");
+        // came back from Settings: try the camera again
+        if (web != null && !needPerms()) web.evaluateJavascript("window.camRetry&&camRetry()", null);
     }
 
     @Override
@@ -258,6 +359,10 @@ public class MainActivity extends Activity {
     private class Bridge {
         @JavascriptInterface public boolean isApp() { return true; }
 
+        @JavascriptInterface public void askCamera() {
+            main.post(() -> askPerms());
+        }
+
         @JavascriptInterface public void speechStart(final String lang) {
             main.post(() -> startListening(lang == null || lang.isEmpty() ? "hi-IN" : lang));
         }
@@ -311,6 +416,28 @@ public class MainActivity extends Activity {
                 recOut = null;
                 return "";
             }
+        }
+
+        @JavascriptInterface public String saveFile(String name, String mime, String b64) {
+            try { return saveBytes(name, mime, Base64.decode(b64, Base64.DEFAULT)).toString(); }
+            catch (Exception e) { return ""; }
+        }
+
+        @JavascriptInterface public boolean shareFile(String name, String mime, String b64) {
+            try {
+                final Uri u = saveBytes(name, mime, Base64.decode(b64, Base64.DEFAULT));
+                final String type = mime == null || mime.isEmpty() ? "*/*" : mime;
+                main.post(() -> {
+                    try {
+                        Intent send = new Intent(Intent.ACTION_SEND);
+                        send.setType(type);
+                        send.putExtra(Intent.EXTRA_STREAM, u);
+                        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivity(Intent.createChooser(send, "Share"));
+                    } catch (Exception ignored) { }
+                });
+                return true;
+            } catch (Exception e) { return false; }
         }
 
         @JavascriptInterface public void deleteVideo(final String uri) {

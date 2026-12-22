@@ -1,13 +1,17 @@
 plugins { id 'com.android.application' }
+def appId = project.findProperty('appId') ?: 'com.chaturtrader.teleprompter'
+def appName = project.findProperty('appName') ?: 'Chatur Teleprompter'
+def appVer = (project.findProperty('appVersion') ?: '1').toInteger()
 android {
     namespace 'com.chaturtrader.teleprompter'
     compileSdk 34
     defaultConfig {
-        applicationId 'com.chaturtrader.teleprompter'
+        applicationId appId
+        resValue 'string', 'app_name', appName
         minSdk 29
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode appVer
+        versionName "1.${appVer}"
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

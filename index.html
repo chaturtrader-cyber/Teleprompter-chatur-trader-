@@ -380,11 +380,35 @@ async function startCam(){
   cam.classList.remove('on');
   if(!S.cam){camOk=false;return}
   const h={'720':720,'1080':1080,'2160':2160}[S.res],w=Math.round(h*16/9),port=innerHeight>innerWidth;
-  try{
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:S.facing,width:{ideal:port?h:w},height:{ideal:port?w:h},frameRate:{ideal:30}},audio:false});
-    cam.srcObject=stream;cam.classList.add('on');cam.classList.toggle('mir',S.facing==='user');camOk=true;
-  }catch(e){camOk=false;toast('Allow camera & mic permission');console.warn(e)}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){camOk=false;toast('Camera not supported here');return}
+  const tries=[
+    {video:{facingMode:S.facing,width:{ideal:port?h:w},height:{ideal:port?w:h},frameRate:{ideal:30}},audio:false},
+    {video:{facingMode:S.facing},audio:false},
+    {video:true,audio:false}
+  ];
+  let err=null;
+  for(const c of tries){
+    try{stream=await navigator.mediaDevices.getUserMedia(c);break}
+    catch(e){err=e;stream=null;console.warn('cam',e);if(e&&(e.name==='NotAllowedError'||e.name==='SecurityError'))break}
+  }
+  if(stream){
+    cam.srcObject=stream;cam.muted=true;cam.setAttribute('playsinline','');
+    try{await cam.play()}catch(e){}
+    cam.classList.add('on');cam.classList.toggle('mir',S.facing==='user');camOk=true;camTries=0;
+    return;
+  }
+  camOk=false;
+  const n=err&&err.name||'';
+  if(n==='NotAllowedError'||n==='SecurityError'){
+    if(window.AndroidApp&&AndroidApp.askCamera){AndroidApp.askCamera();toast('Allow camera permission')}
+    else toast('Allow camera permission in phone Settings');
+  }else if(n==='NotReadableError'||n==='AbortError'){
+    toast('Camera busy – close other camera apps');
+  }else toast('Camera error: '+(n||'unknown'));
+  if(camTries++<3)setTimeout(()=>{if(S.cam&&!stream)startCam()},1500);
 }
+let camTries=0;
+window.camRetry=()=>{if(S.cam&&!camOk&&!rec){camTries=0;startCam()}};
 $('flipB').onclick=async()=>{if(rec){toast('Can\'t switch camera while recording');return}S.facing=S.facing==='user'?'environment':'user';save();await startCam();toast(S.facing==='user'?'Front camera':'Back camera')};
 
 let micStream=null,rec=null,chunks=[],recStart=0,recTimer=null,blobUrl=null,lastBlob=null,mime='';
