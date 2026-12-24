@@ -1,0 +1,31 @@
+name: Build Screen Marker (Windows)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['marker-app/**', '.github/workflows/marker.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install
+        working-directory: marker-app
+        run: npm install --no-audit --no-fund
+      - name: Build exe
+        working-directory: marker-app
+        run: npx electron-builder --win portable --publish never
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: screen-marker-v${{ github.run_number }}
+          name: Chatur Screen Marker v${{ github.run_number }}
+          make_latest: false
+          body: |
+            Chatur Screen Marker for Windows – draw on screen during live streams (Streamlabs / OBS).
+            Download ChaturScreenMarker.exe below and double-click to run (no install needed).
+          files: marker-app/dist/ChaturScreenMarker.exe

@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Chatur Screen Marker – Canvas</title>
+<style>
+  @font-face { font-family: CTMont; src: url(fonts/montserrat_xb.ttf); font-weight: 800; }
+  @font-face { font-family: CTDeva; src: url(fonts/noto_deva_b.ttf); font-weight: 800; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+  body.draw #top { cursor: crosshair; }
+  body.erase #top { cursor: none; }
+  body.textt #top { cursor: text; }
+  #frame { position: fixed; inset: 0; pointer-events: none; border: 3px solid rgba(242,193,78,.0); transition: border-color .2s; }
+  body.draw #frame { border-color: rgba(242,193,78,.55); box-shadow: inset 0 0 0 1px rgba(7,17,42,.6); }
+  textarea.tx { position: fixed; background: rgba(7,17,42,.25); border: 2px dashed rgba(242,193,78,.9); border-radius: 8px;
+    outline: none; resize: none; overflow: hidden; padding: 2px 6px; margin: -4px 0 0 -8px; font-family: CTMont, CTDeva, sans-serif;
+    font-weight: 800; line-height: 1.2; white-space: pre; text-shadow: 0 2px 8px rgba(0,0,0,.6); min-width: 40px; }
+</style>
+</head>
+<body>
+<canvas id="base"></canvas>
+<canvas id="top"></canvas>
+<div id="frame"></div>
+<script src="render.js"></script>
+<script>
+const M = window.marker;
+const base = document.getElementById('base'), topC = document.getElementById('top');
+const bx = base.getContext('2d'), tx = topC.getContext('2d');
+let W = 0, H = 0, dpr = 1;
+
+const PEN = { 1: 4, 2: 7, 3: 12 };
+const TXT = { 1: 34, 2: 50, 3: 72 };
+const st = { tool: 'pen', color: '#F2C14E', size: 2, drawMode: false, hidden: false };
+let strokes = [], undoStack = [], redoStack = [];
+let cur = null, laser = [], erasing = false, mouse = null, txtBox = null;
+let liveQueued = false;
+
+function resize() {
+  dpr = window.devicePixelRatio || 1;
+  W = innerWidth; H = innerHeight;
+  for (const c of [base, topC]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+  bx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  tx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  redraw();
+}
+addEventListener('resize', resize);
+
+function redraw() { CMR.drawAll(bx, strokes, W, H); }
+
+function status() {
+  M.send('draw-status', { tool: st.tool, color: st.color, size: st.size, canUndo: undoStack.length > 0,
+    canRedo: redoStack.length > 0, count: strokes.length, hidden: st.hidden });
+}
+function full() { M.send('scene', { t: 'full', strokes }); }
+function remember() { undoStack.push(strokes.slice()); if (undoStack.length > 200) undoStack.shift(); redoStack = []; }
+
+function commit(s) {
+  remember();
+  strokes.push(s);
+  CMR.drawStroke(bx, s, W, H);
+  M.send('scene', { t: 'add', stroke: s });
+  status();
+}
+
+function undo() { if (!undoStack.length) return; redoStack.push(strokes); strokes = undoStack.pop(); redraw(); full(); status(); }
+function redo() { if (!redoStack.length) return; undoStack.push(strokes); strokes = redoStack.pop(); redraw(); full(); status(); }
+function clearAll() { if (!strokes.length) return; remember(); strokes = []; redraw(); full(); status(); }
+function setHidden(v) {
+  st.hidden = v;
+  base.style.visibility = v ? 'hidden' : 'visible';
+  M.send('scene', { t: 'hide', v });
+  status();
+}
+
+/* ---------- pointer ---------- */
+const P = e => [e.clientX / W, e.clientY / H];
+const shapeTools = { line: 1, arrow: 1, rect: 1, ellipse: 1 };
+
+topC.addEventListener('pointerdown', e => {
+  if (!st.drawMode || e.button === 2) return;
+  if (txtBox) { finishText(); return; }
+  topC.setPointerCapture(e.pointerId);
+  const p = P(e);
+  if (st.tool === 'text') { startText(e.clientX, e.clientY); return; }
+  if (st.tool === 'laser') { laser.push([p[0], p[1], performance.now()]); M.send('scene', { t: 'laser', p, c: st.color }); return; }
+  if (st.tool === 'eraser') { erasing = true; remember(); eraseAt(e.clientX, e.clientY); return; }
+  cur = { id: Date.now() + Math.random(), tool: st.tool, color: st.color, size: PEN[st.size], pts: [p] };
+  if (shapeTools[st.tool]) cur.pts.push(p);
+});
+
+topC.addEventListener('pointermove', e => {
+  mouse = [e.clientX, e.clientY];
+  if (!st.drawMode) return;
+  const p = P(e);
+  if (st.tool === 'laser') {
+    laser.push([p[0], p[1], performance.now()]);
+    M.send('scene', { t: 'laser', p, c: st.color });
+    return;
+  }
+  if (erasing) { eraseAt(e.clientX, e.clientY); return; }
+  if (!cur) return;
+  if (shapeTools[cur.tool]) { cur.pts[1] = p; cur.sq = e.shiftKey; }
+  else {
+    const l = cur.pts[cur.pts.length - 1];
+    if (Math.hypot((p[0] - l[0]) * W, (p[1] - l[1]) * H) < 1.5) return;
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    for (const ce of evs) cur.pts.push(P(ce));
+  }
+  if (!liveQueued) { liveQueued = true; requestAnimationFrame(() => { liveQueued = false; if (cur) M.send('scene', { t: 'live', stroke: cur }); }); }
+});
+
+function endStroke() {
+  if (erasing) { erasing = false; if (undoStack.length && undoStack[undoStack.length - 1].length === strokes.length) undoStack.pop(); full(); status(); }
+  if (!cur) return;
+  const s = cur; cur = null;
+  if (shapeTools[s.tool]) {
+    const a = s.pts[0], b = s.pts[1];
+    if (Math.hypot((a[0] - b[0]) * W, (a[1] - b[1]) * H) < 6) { M.send('scene', { t: 'live', stroke: null }); return; }
+  }
+  commit(s);
+  M.send('scene', { t: 'live', stroke: null });
+}
+topC.addEventListener('pointerup', endStroke);
+topC.addEventListener('pointercancel', endStroke);
+topC.addEventListener('pointerleave', () => { mouse = null; });
+topC.addEventListener('contextmenu', e => { e.preventDefault(); M.send('set-draw', false); });
+
+/* ---------- eraser (removes whole marks) ---------- */
+function segDist(px, py, ax, ay, bx2, by2) {
+  const dx = bx2 - ax, dy = by2 - ay, L = dx * dx + dy * dy;
+  let t = L ? ((px - ax) * dx + (py - ay) * dy) / L : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+function outline(s) {
+  const a = s.pts[0], b = s.pts[s.pts.length - 1];
+  const x1 = a[0] * W, y1 = a[1] * H, x2 = b[0] * W, y2 = b[1] * H;
+  if (s.tool === 'rect') return [[x1, y1], [x2, y1], [x2, y2], [x1, y2], [x1, y1]];
+  if (s.tool === 'ellipse') {
+    const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2, rx = Math.abs(x2 - x1) / 2, ry = Math.abs(y2 - y1) / 2, o = [];
+    for (let i = 0; i <= 48; i++) { const t = i / 48 * Math.PI * 2; o.push([cx + rx * Math.cos(t), cy + ry * Math.sin(t)]); }
+    return o;
+  }
+  if (s.tool === 'line' || s.tool === 'arrow') return [[x1, y1], [x2, y2]];
+  return s.pts.map(p => [p[0] * W, p[1] * H]);
+}
+function hit(s, x, y) {
+  if (s.tool === 'text') {
+    bx.save();
+    const fs = s.fs * H;
+    bx.font = `800 ${fs}px ${CMR.FONT}`;
+    const lines = String(s.text).split('\n');
+    const w = Math.max(...lines.map(l => bx.measureText(l).width));
+    bx.restore();
+    const X = s.pts[0][0] * W, Y = s.pts[0][1] * H;
+    return x > X - 10 && x < X + w + 10 && y > Y - 10 && y < Y + lines.length * fs * 1.2 + 10;
+  }
+  const o = outline(s), r = (s.tool === 'hl' ? s.size * 2.1 : s.size / 2) * H / 1080 + 12;
+  if (o.length === 1) return Math.hypot(x - o[0][0], y - o[0][1]) < r;
+  for (let i = 1; i < o.length; i++) if (segDist(x, y, o[i - 1][0], o[i - 1][1], o[i][0], o[i][1]) < r) return true;
+  return false;
+}
+function eraseAt(x, y) {
+  const before = strokes.length;
+  strokes = strokes.filter(s => !hit(s, x, y));
+  if (strokes.length !== before) redraw();
+}
+
+/* ---------- text ---------- */
+function startText(x, y) {
+  const t = document.createElement('textarea');
+  t.className = 'tx';
+  const fs = TXT[st.size];
+  t.style.left = x + 'px'; t.style.top = y + 'px';
+  t.style.fontSize = fs + 'px'; t.style.color = st.color;
+  t.rows = 1;
+  t.dataset.c = st.color; t.dataset.x = x / W; t.dataset.y = y / H; t.dataset.fs = fs / H;
+  t.addEventListener('input', fit);
+  t.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); finishText(); }
+    if (e.key === 'Escape') { e.preventDefault(); cancelText(); }
+  });
+  document.body.appendChild(t);
+  txtBox = t; fit();
+  setTimeout(() => t.focus(), 10);
+  function fit() { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; t.style.width = 'auto'; t.style.width = Math.max(60, t.scrollWidth + 12) + 'px'; }
+}
+function finishText() {
+  if (!txtBox) return;
+  const t = txtBox; txtBox = null;
+  const v = t.value.replace(/\s+$/, '');
+  if (v) commit({ id: Date.now(), tool: 'text', color: t.dataset.c, text: v, fs: +t.dataset.fs, size: 0, pts: [[+t.dataset.x, +t.dataset.y]] });
+  t.remove();
+}
+function cancelText() { if (txtBox) { txtBox.remove(); txtBox = null; } }
+
+/* ---------- top layer: live stroke, laser, eraser ring ---------- */
+function frame(now) {
+  tx.clearRect(0, 0, W, H);
+  if (cur) CMR.drawStroke(tx, cur, W, H);
+  if (laser.length) laser = CMR.drawLaser(tx, laser, now, W, H, st.color);
+  if (st.drawMode && st.tool === 'eraser' && mouse) {
+    tx.save();
+    tx.strokeStyle = '#F2C14E'; tx.lineWidth = 2; tx.fillStyle = 'rgba(242,193,78,.15)';
+    tx.beginPath(); tx.arc(mouse[0], mouse[1], 14, 0, Math.PI * 2); tx.fill(); tx.stroke();
+    tx.restore();
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ---------- commands ---------- */
+function setTool(t) {
+  if (txtBox) finishText();
+  st.tool = t;
+  document.body.classList.toggle('erase', t === 'eraser');
+  document.body.classList.toggle('textt', t === 'text');
+  status();
+}
+M.on('state', s => {
+  st.drawMode = s.drawMode;
+  document.body.classList.toggle('draw', s.drawMode);
+  if (!s.drawMode) { if (txtBox) finishText(); endStroke(); mouse = null; }
+});
+M.on('cmd', m => {
+  switch (m.cmd) {
+    case 'tool': setTool(m.arg); break;
+    case 'color': st.color = m.arg; if (txtBox) { txtBox.style.color = m.arg; txtBox.dataset.c = m.arg; } status(); break;
+    case 'size': st.size = m.arg; status(); break;
+    case 'undo': undo(); break;
+    case 'redo': redo(); break;
+    case 'clear': clearAll(); break;
+    case 'hideAll': setHidden(!st.hidden); break;
+    case 'status': status(); break;
+  }
+});
+
+const COLORS = ['#F2C14E', '#FFFFFF', '#FF3B30', '#22C55E', '#38BDF8', '#FACC15', '#0A1628'];
+addEventListener('keydown', e => {
+  if (txtBox) return;
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const tools = { p: 'pen', h: 'hl', a: 'arrow', l: 'line', r: 'rect', o: 'ellipse', t: 'text', e: 'eraser', z: 'laser' };
+  if (tools[k]) { setTool(tools[k]); return; }
+  if (k >= '1' && k <= '7') { st.color = COLORS[+k - 1]; status(); return; }
+  if (k === '[') { st.size = Math.max(1, st.size - 1); status(); return; }
+  if (k === ']') { st.size = Math.min(3, st.size + 1); status(); return; }
+  if (k === 'delete' || k === 'backspace' || k === 'c') { clearAll(); return; }
+  if (k === 'escape') { M.send('set-draw', false); }
+});
+
+resize();
+status();
+M.send('get-state');
+</script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Chatur Screen Marker – Overlay</title>
+<style>
+  @font-face { font-family: CTMont; src: url(/fonts/montserrat_xb.ttf); font-weight: 800; }
+  @font-face { font-family: CTDeva; src: url(/fonts/noto_deva_b.ttf); font-weight: 800; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: rgba(0,0,0,0); }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<canvas id="base"></canvas>
+<canvas id="top"></canvas>
+<script src="/render.js"></script>
+<script>
+// Add this page in OBS / Streamlabs as a Browser Source (1920 x 1080) on top of your screen capture.
+const base = document.getElementById('base'), topC = document.getElementById('top');
+const bx = base.getContext('2d'), tx = topC.getContext('2d');
+let W = 0, H = 0, strokes = [], live = null, laser = [], laserColor = '#F2C14E', hidden = false;
+
+function resize() {
+  const d = window.devicePixelRatio || 1;
+  W = innerWidth; H = innerHeight;
+  for (const c of [base, topC]) { c.width = Math.round(W * d); c.height = Math.round(H * d); }
+  bx.setTransform(d, 0, 0, d, 0, 0); tx.setTransform(d, 0, 0, d, 0, 0);
+  redraw();
+}
+function redraw() { if (hidden) bx.clearRect(0, 0, W, H); else CMR.drawAll(bx, strokes, W, H); }
+addEventListener('resize', resize);
+
+function connect() {
+  const es = new EventSource('/events');
+  es.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.t === 'full') { strokes = m.strokes || []; redraw(); }
+    else if (m.t === 'add') { strokes.push(m.stroke); if (!hidden) CMR.drawStroke(bx, m.stroke, W, H); }
+    else if (m.t === 'live') live = m.stroke;
+    else if (m.t === 'laser') { laser.push([m.p[0], m.p[1], performance.now()]); laserColor = m.c || laserColor; }
+    else if (m.t === 'hide') { hidden = m.v; redraw(); }
+  };
+  es.onerror = () => { es.close(); setTimeout(connect, 1500); };
+}
+
+function frame(now) {
+  tx.clearRect(0, 0, W, H);
+  if (!hidden && live) CMR.drawStroke(tx, live, W, H);
+  if (laser.length) laser = CMR.drawLaser(tx, laser, now, W, H, laserColor);
+  requestAnimationFrame(frame);
+}
+resize();
+connect();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

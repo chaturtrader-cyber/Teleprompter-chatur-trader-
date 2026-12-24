@@ -1,0 +1,25 @@
+{
+  "name": "chatur-screen-marker",
+  "productName": "Chatur Screen Marker",
+  "version": "1.0.0",
+  "description": "Chatur Trader premium screen marker for live streaming",
+  "main": "main.js",
+  "author": "Chatur Trader",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --publish never"
+  },
+  "devDependencies": {
+    "electron": "^31.7.7",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.chaturtrader.marker",
+    "productName": "Chatur Screen Marker",
+    "artifactName": "ChaturScreenMarker.exe",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["**/*", "!dist/**", "!build/**"],
+    "win": { "target": "portable", "icon": "build/icon.png" }
+  }
+}

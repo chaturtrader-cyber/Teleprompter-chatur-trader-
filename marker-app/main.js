@@ -1,0 +1,207 @@
+// Chatur Screen Marker – main process
+const { app, BrowserWindow, ipcMain, globalShortcut, screen, Tray, Menu, nativeImage, clipboard, dialog } = require('electron');
+const path = require('path');
+const http = require('http');
+const fs = require('fs');
+
+const PORT = 7788;
+let drawWin = null, tbWin = null, tray = null;
+let drawMode = false;
+let toolbarOnStream = false;
+let displayId = null;
+let scene = { strokes: [] };
+const sseClients = new Set();
+
+if (!app.requestSingleInstanceLock()) { app.quit(); }
+
+function targetDisplay() {
+  const all = screen.getAllDisplays();
+  return all.find(d => d.id === displayId) || screen.getPrimaryDisplay();
+}
+
+function createDrawWindow() {
+  const d = targetDisplay();
+  drawWin = new BrowserWindow({
+    x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height,
+    transparent: true, frame: false, resizable: false, movable: false, hasShadow: false,
+    skipTaskbar: true, focusable: true, alwaysOnTop: true, fullscreenable: false,
+    backgroundColor: '#00000000',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
+  });
+  drawWin.setAlwaysOnTop(true, 'screen-saver');
+  drawWin.setVisibleOnAllWorkspaces(true);
+  drawWin.loadFile('draw.html');
+  drawWin.setIgnoreMouseEvents(true);
+  drawWin.on('closed', () => { drawWin = null; });
+}
+
+function createToolbar() {
+  const d = targetDisplay();
+  tbWin = new BrowserWindow({
+    x: d.workArea.x + Math.round(d.workArea.width / 2 - 500), y: d.workArea.y + 18,
+    width: 1000, height: 80, transparent: true, frame: false, resizable: false,
+    skipTaskbar: false, alwaysOnTop: true, hasShadow: false, backgroundColor: '#00000000',
+    title: 'Chatur Screen Marker', icon: path.join(__dirname, 'logo.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
+  });
+  tbWin.setAlwaysOnTop(true, 'screen-saver', 1);
+  tbWin.setVisibleOnAllWorkspaces(true);
+  tbWin.setContentProtection(!toolbarOnStream); // keep the toolbar out of OBS / Streamlabs capture
+  tbWin.loadFile('toolbar.html');
+  tbWin.on('closed', () => { tbWin = null; app.quit(); });
+}
+
+function sendState() {
+  const st = { drawMode, toolbarOnStream, port: PORT };
+  if (tbWin) tbWin.webContents.send('state', st);
+  if (drawWin) drawWin.webContents.send('state', st);
+  buildTrayMenu();
+}
+
+function setDrawMode(on) {
+  drawMode = on;
+  if (drawWin) {
+    drawWin.setIgnoreMouseEvents(!on);
+    if (on) { drawWin.showInactive(); drawWin.focus(); }
+    drawWin.setAlwaysOnTop(true, 'screen-saver');
+  }
+  if (tbWin) { tbWin.setAlwaysOnTop(true, 'screen-saver', 1); tbWin.moveTop(); }
+  sendState();
+}
+
+function toDraw(cmd, arg) { if (drawWin) drawWin.webContents.send('cmd', { cmd, arg }); }
+
+/* ---------- OBS / Streamlabs browser source server ---------- */
+function broadcast(msg) {
+  const data = 'data: ' + JSON.stringify(msg) + '\n\n';
+  for (const res of sseClients) { try { res.write(data); } catch (e) { sseClients.delete(res); } }
+}
+
+function startServer() {
+  const srv = http.createServer((req, res) => {
+    const url = (req.url || '/').split('?')[0];
+    if (url === '/events') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive', 'Access-Control-Allow-Origin': '*' });
+      res.write('retry: 1000\n\n');
+      res.write('data: ' + JSON.stringify({ t: 'full', strokes: scene.strokes }) + '\n\n');
+      sseClients.add(res);
+      req.on('close', () => sseClients.delete(res));
+      return;
+    }
+    const files = { '/': 'overlay.html', '/overlay': 'overlay.html', '/render.js': 'render.js',
+      '/fonts/montserrat_xb.ttf': 'fonts/montserrat_xb.ttf', '/fonts/noto_deva_b.ttf': 'fonts/noto_deva_b.ttf' };
+    const f = files[url];
+    if (!f) { res.writeHead(404); res.end('not found'); return; }
+    const type = f.endsWith('.html') ? 'text/html; charset=utf-8' : f.endsWith('.js') ? 'application/javascript' : 'font/ttf';
+    fs.readFile(path.join(__dirname, f), (err, buf) => {
+      if (err) { res.writeHead(500); res.end(); return; }
+      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache' });
+      res.end(buf);
+    });
+  });
+  srv.on('error', () => { /* port busy: overlay disabled */ });
+  srv.listen(PORT, '127.0.0.1');
+  setInterval(() => { for (const r of sseClients) { try { r.write(': ping\n\n'); } catch (e) { } } }, 15000);
+}
+
+/* ---------- tray ---------- */
+function buildTrayMenu() {
+  if (!tray) return;
+  const displays = screen.getAllDisplays().map((d, i) => ({
+    label: `Screen ${i + 1} (${d.bounds.width}×${d.bounds.height})`, type: 'radio',
+    checked: targetDisplay().id === d.id, click: () => moveToDisplay(d.id)
+  }));
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Chatur Screen Marker', enabled: false },
+    { type: 'separator' },
+    { label: drawMode ? 'Stop drawing  (Ctrl+Shift+D)' : 'Start drawing  (Ctrl+Shift+D)', click: () => setDrawMode(!drawMode) },
+    { label: 'Clear all  (Ctrl+Shift+X)', click: () => toDraw('clear') },
+    { label: 'Show / hide toolbar  (Ctrl+Shift+T)', click: toggleToolbar },
+    { label: 'Show toolbar on stream', type: 'checkbox', checked: toolbarOnStream, click: (m) => setToolbarOnStream(m.checked) },
+    { label: 'Draw on screen', submenu: displays },
+    { type: 'separator' },
+    { label: 'Copy OBS / Streamlabs overlay link', click: () => clipboard.writeText(`http://127.0.0.1:${PORT}/overlay`) },
+    { type: 'separator' },
+    { label: 'Quit', click: () => app.quit() }
+  ]));
+}
+
+function setToolbarOnStream(v) {
+  toolbarOnStream = v;
+  if (tbWin) tbWin.setContentProtection(!v);
+  sendState();
+}
+
+function toggleToolbar() {
+  if (!tbWin) return;
+  if (tbWin.isVisible()) tbWin.hide(); else { tbWin.showInactive(); tbWin.moveTop(); }
+}
+
+function moveToDisplay(id) {
+  displayId = id;
+  const d = targetDisplay();
+  if (drawWin) drawWin.setBounds(d.bounds);
+  if (tbWin) {
+    const b = tbWin.getBounds();
+    tbWin.setPosition(d.workArea.x + Math.round(d.workArea.width / 2 - b.width / 2), d.workArea.y + 18);
+  }
+  buildTrayMenu();
+}
+
+/* ---------- ipc ---------- */
+ipcMain.on('set-draw', (e, on) => setDrawMode(!!on));
+ipcMain.on('toggle-draw', () => setDrawMode(!drawMode));
+ipcMain.on('to-draw', (e, m) => {
+  if (m && m.cmd === 'tool' && !drawMode) setDrawMode(true);
+  toDraw(m.cmd, m.arg);
+});
+ipcMain.on('draw-status', (e, st) => { if (tbWin) tbWin.webContents.send('draw-status', st); });
+ipcMain.on('scene', (e, msg) => {
+  if (msg.t === 'full') scene.strokes = msg.strokes;
+  else if (msg.t === 'add') scene.strokes.push(msg.stroke);
+  broadcast(msg);
+});
+ipcMain.on('tb-size', (e, s) => {
+  if (!tbWin || !s) return;
+  const b = tbWin.getBounds();
+  const w = Math.ceil(s.w), h = Math.ceil(s.h);
+  if (b.width !== w || b.height !== h) {
+    const cx = b.x + b.width / 2;
+    tbWin.setBounds({ x: Math.round(s.keepLeft ? b.x : cx - w / 2), y: b.y, width: w, height: h });
+  }
+});
+ipcMain.on('tb-move', (e, d) => {
+  if (!tbWin) return;
+  const b = tbWin.getBounds();
+  tbWin.setPosition(Math.round(b.x + d.dx), Math.round(b.y + d.dy));
+});
+ipcMain.on('copy-overlay', () => clipboard.writeText(`http://127.0.0.1:${PORT}/overlay`));
+ipcMain.on('toolbar-on-stream', (e, v) => setToolbarOnStream(!!v));
+ipcMain.on('quit', async () => {
+  const r = await dialog.showMessageBox(tbWin, { type: 'question', buttons: ['Quit', 'Cancel'], defaultId: 1, cancelId: 1,
+    title: 'Chatur Screen Marker', message: 'Close Chatur Screen Marker?' });
+  if (r.response === 0) app.quit();
+});
+ipcMain.on('get-state', () => sendState());
+
+app.whenReady().then(() => {
+  startServer();
+  createDrawWindow();
+  createToolbar();
+  try {
+    tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'tray.png')));
+    tray.setToolTip('Chatur Screen Marker');
+    tray.on('click', toggleToolbar);
+    buildTrayMenu();
+  } catch (e) { }
+  const reg = (k, fn) => { try { globalShortcut.register(k, fn); } catch (e) { } };
+  reg('CommandOrControl+Shift+D', () => setDrawMode(!drawMode));
+  reg('CommandOrControl+Shift+X', () => toDraw('clear'));
+  reg('CommandOrControl+Shift+T', toggleToolbar);
+  reg('CommandOrControl+Shift+Z', () => toDraw('undo'));
+  reg('CommandOrControl+Shift+H', () => toDraw('hideAll'));
+  screen.on('display-removed', () => moveToDisplay(screen.getPrimaryDisplay().id));
+});
+
+app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('window-all-closed', () => app.quit());
