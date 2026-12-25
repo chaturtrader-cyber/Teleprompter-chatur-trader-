@@ -38,8 +38,8 @@ function createDrawWindow() {
 function createToolbar() {
   const d = targetDisplay();
   tbWin = new BrowserWindow({
-    x: d.workArea.x + Math.round(d.workArea.width / 2 - 500), y: d.workArea.y + 18,
-    width: 1000, height: 80, transparent: true, frame: false, resizable: false,
+    x: d.workArea.x + d.workArea.width - 84, y: d.workArea.y + 120,
+    width: 64, height: 640, transparent: true, frame: false, resizable: false,
     skipTaskbar: false, alwaysOnTop: true, hasShadow: false, backgroundColor: '#00000000',
     title: 'Chatur Screen Marker', icon: path.join(__dirname, 'logo.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
@@ -143,7 +143,7 @@ function moveToDisplay(id) {
   if (drawWin) drawWin.setBounds(d.bounds);
   if (tbWin) {
     const b = tbWin.getBounds();
-    tbWin.setPosition(d.workArea.x + Math.round(d.workArea.width / 2 - b.width / 2), d.workArea.y + 18);
+    tbWin.setPosition(d.workArea.x + d.workArea.width - b.width - 20, d.workArea.y + 120);
   }
   buildTrayMenu();
 }
@@ -166,8 +166,8 @@ ipcMain.on('tb-size', (e, s) => {
   const b = tbWin.getBounds();
   const w = Math.ceil(s.w), h = Math.ceil(s.h);
   if (b.width !== w || b.height !== h) {
-    const cx = b.x + b.width / 2;
-    tbWin.setBounds({ x: Math.round(s.keepLeft ? b.x : cx - w / 2), y: b.y, width: w, height: h });
+    // keep the right edge where it is, so the dot and the bar stay in the same corner
+    tbWin.setBounds({ x: Math.round(b.x + b.width - w), y: b.y, width: w, height: h });
   }
 });
 ipcMain.on('tb-move', (e, d) => {

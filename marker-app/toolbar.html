@@ -4,144 +4,188 @@
 <meta charset="utf-8">
 <title>Chatur Screen Marker</title>
 <style>
-  @font-face { font-family: CTMont; src: url(fonts/montserrat_xb.ttf); font-weight: 800; }
-  :root { --navy: #0A1628; --navy2: #07112A; --gold: #F2C14E; --gl: #FFF0B8; --gd: #C98A22; }
-  html, body { margin: 0; background: transparent; overflow: hidden; font-family: CTMont, "Segoe UI", sans-serif; user-select: none; }
+  /* Design: shadcn/ui dark (zinc) surfaces + Lucide icons (ISC) + Chatur gold accent */
+  :root {
+    --bg: rgba(12,12,15,.94); --bg2: #18181b; --line: rgba(255,255,255,.08); --line2: rgba(255,255,255,.14);
+    --fg: #fafafa; --muted: #a1a1aa; --hover: rgba(255,255,255,.07);
+    --gold: #F2C14E; --gold-soft: rgba(242,193,78,.14); --gold-line: rgba(242,193,78,.45);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; overflow: hidden; user-select: none;
+    font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; }
   #wrap { display: inline-block; padding: 8px; }
-  .bar { display: flex; align-items: center; gap: 2px; height: 54px; white-space: nowrap; padding: 0 10px 0 6px; border-radius: 30px;
-    background: linear-gradient(180deg, rgba(16,32,64,.97), rgba(7,17,42,.97));
-    border: 1px solid rgba(242,193,78,.55);
-    box-shadow: 0 10px 30px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,240,184,.18); }
-  .grip { -webkit-app-region: drag; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 2px; height: 100%; cursor: move; }
-  .grip img { width: 40px; height: 40px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(242,193,78,.7); }
-  .brand { line-height: 1; }
-  .brand b { display: block; color: #fff; font-size: 11px; letter-spacing: .6px; }
-  .brand i { display: block; color: var(--gold); font-size: 8.5px; letter-spacing: 1.6px; font-style: normal; margin-top: 4px; }
-  .sep { width: 1px; height: 28px; background: linear-gradient(transparent, rgba(242,193,78,.5), transparent); margin: 0 4px; }
-  button { -webkit-app-region: no-drag; border: 0; background: transparent; color: #fff; cursor: pointer; padding: 0; font: inherit; }
-  .ic { width: 35px; height: 36px; border-radius: 12px; display: grid; place-items: center; transition: background .15s, transform .1s; }
-  .ic:hover { background: rgba(255,255,255,.09); }
-  .ic:active { transform: scale(.92); }
-  .ic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .ic.on { background: linear-gradient(135deg, var(--gl), var(--gold) 55%, var(--gd)); color: var(--navy2); box-shadow: 0 3px 10px rgba(242,193,78,.35); }
-  .ic:disabled { opacity: .3; cursor: default; }
-  .mode { -webkit-app-region: no-drag; display: flex; padding: 3px; border-radius: 22px; background: rgba(255,255,255,.07); border: 1px solid rgba(242,193,78,.25); }
-  .mode button { height: 32px; padding: 0 11px; border-radius: 18px; font-size: 11.5px; letter-spacing: .8px; color: rgba(255,255,255,.8); display: flex; align-items: center; gap: 6px; }
-  .mode button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-  .mode button.on { background: linear-gradient(135deg, var(--gl), var(--gold) 55%, var(--gd)); color: var(--navy2); }
-  .mode button.on.live { animation: pulse 1.8s infinite; }
-  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(242,193,78,.55); } 50% { box-shadow: 0 0 0 6px rgba(242,193,78,0); } }
-  .dot { width: 21px; height: 21px; border-radius: 50%; margin: 0 2.5px; box-shadow: inset 0 0 0 2px rgba(255,255,255,.25); transition: transform .12s; }
-  .dot:hover { transform: scale(1.12); }
-  .dot.on { box-shadow: 0 0 0 2px var(--navy2), 0 0 0 4px var(--gold); transform: scale(1.08); }
-  .sz { width: 26px; height: 38px; display: grid; place-items: center; border-radius: 10px; }
-  .sz span { display: block; border-radius: 50%; background: #fff; }
-  .sz.on span { background: var(--gold); box-shadow: 0 0 8px rgba(242,193,78,.8); }
-  .sz:hover { background: rgba(255,255,255,.08); }
-  .mini { display: none; -webkit-app-region: drag; }
-  .mini button { -webkit-app-region: no-drag; width: 56px; height: 56px; border-radius: 50%; padding: 0; position: relative;
-    box-shadow: 0 8px 24px rgba(0,0,0,.5), 0 0 0 2px var(--gold); }
-  .mini img { width: 56px; height: 56px; border-radius: 50%; display: block; }
-  .mini .badge { position: absolute; right: -2px; bottom: -2px; width: 16px; height: 16px; border-radius: 50%; background: #2ECC71; box-shadow: 0 0 0 2px var(--navy2); display: none; }
-  body.drawing .mini .badge { display: block; }
+  svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; }
+
+  .bar { width: 44px; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 0 6px;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 16px;
+    box-shadow: 0 0 0 1px rgba(0,0,0,.4), 0 12px 32px -8px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.05); }
+  .sep { width: 20px; height: 1px; background: var(--line); margin: 4px 0; }
+  button { border: 0; background: transparent; padding: 0; cursor: pointer; font: inherit; color: var(--muted); }
+  .b { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; transition: background .12s, color .12s; position: relative; }
+  .b:hover { background: var(--hover); color: var(--fg); }
+  .b:active { transform: scale(.94); }
+  .b.on { background: var(--gold-soft); color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold-line); }
+  .b:disabled { opacity: .3; pointer-events: none; }
+  .b .more { position: absolute; right: 4px; bottom: 4px; width: 0; height: 0; border-left: 4px solid transparent; border-bottom: 4px solid currentColor; opacity: .7; }
+
+  .draw { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; margin: 2px 0;
+    background: var(--bg2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line2); transition: all .15s; }
+  .draw:hover { color: var(--fg); }
+  .draw.on { background: var(--gold); color: #0c0c0f; box-shadow: 0 0 0 3px rgba(242,193,78,.18); }
+
+  .topdot { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; margin: 2px 0 1px; cursor: grab;
+    background: var(--bg2); box-shadow: inset 0 0 0 1px var(--line2); transition: all .15s; }
+  .topdot i { width: 8px; height: 8px; border-radius: 50%; background: #71717a; transition: all .2s; }
+  .topdot:hover i { background: var(--fg); }
+  .topdot.on { box-shadow: inset 0 0 0 1.5px var(--gold), 0 0 0 3px rgba(242,193,78,.16); }
+  .topdot.on i { width: 11px; height: 11px; background: var(--gold); box-shadow: 0 0 8px rgba(242,193,78,.7); }
+  .panel { display: none; flex-direction: column; align-items: center; gap: 6px; padding: 4px 0;
+    margin: 2px 0; border-radius: 12px; background: rgba(255,255,255,.03); width: 38px; }
+  .panel.open { display: flex; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-top: 4px; }
+  .sw { width: 13px; height: 13px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); transition: transform .1s; }
+  .sw:hover { transform: scale(1.15); }
+  .sw.on { box-shadow: 0 0 0 2px #0c0c0f, 0 0 0 3.5px var(--fg); }
+  .sizes { display: flex; flex-direction: column; gap: 1px; }
+  .sz { width: 30px; height: 20px; border-radius: 7px; display: grid; place-items: center; color: var(--muted); }
+  .sz:hover { background: var(--hover); }
+  .sz i { display: block; width: 16px; border-radius: 4px; }
+  .sz.on { color: var(--gold); }
+  .cur { width: 18px; height: 18px; border-radius: 50%; box-shadow: 0 0 0 2px #0c0c0f, 0 0 0 3px var(--line2); }
+
+  /* collapsed dot */
+  .dot { display: none; width: 30px; height: 30px; border-radius: 50%; background: var(--bg); cursor: grab;
+    box-shadow: 0 0 0 1px var(--line2), 0 6px 18px rgba(0,0,0,.55); place-items: center; }
+  .dot i { width: 8px; height: 8px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 8px rgba(242,193,78,.6); transition: all .2s; }
+  body.drawing .dot { animation: pulse 2s infinite; }
+  body.drawing .dot i { width: 11px; height: 11px; }
+  @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 1.5px var(--gold), 0 0 0 0 rgba(242,193,78,.45); } 50% { box-shadow: 0 0 0 1.5px var(--gold), 0 0 0 6px rgba(242,193,78,0); } }
   body.collapsed .bar { display: none; }
-  body.collapsed .mini { display: block; }
-  #toast { position: fixed; left: 50%; bottom: 2px; transform: translateX(-50%); font-size: 10px; color: var(--navy2); background: var(--gold);
-    padding: 3px 10px; border-radius: 10px; opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; }
+  body.collapsed .dot { display: grid; }
+  body.collapsed #wrap { padding: 7px; }
 </style>
 </head>
 <body>
 <div id="wrap">
   <div class="bar" id="bar">
-    <div class="grip" title="Drag to move">
-      <img src="logo.png" alt="">
-      
+    <div class="topdot" id="draw" title="Click: draw on / off (Ctrl+Shift+D) · Drag: move · Right-click: close"><i></i></div>
+    <div class="sep"></div>
+    <button class="b tool" data-t="pen" title="Pen  (P)"><svg viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></svg></button>
+    <button class="b tool" data-t="hl" title="Highlighter  (H)"><svg viewBox="0 0 24 24"><path d="m9 11-6 6v3h9l3-3" /> <path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" /></svg></button>
+    <button class="b tool" data-t="arrow" title="Arrow  (A)"><svg viewBox="0 0 24 24"><path d="M13 5h6v6" /> <path d="M19 5 5 19" /></svg></button>
+    <button class="b tool" id="shapeBtn" title="Shapes – box, circle, line  (R / O / L)"><span id="shapeIc"><svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" /></svg></span><span class="more"></span></button>
+    <div class="panel" id="shapes">
+      <button class="b tool" data-t="rect" title="Box  (R) · Shift = square"><svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" /></svg></button>
+      <button class="b tool" data-t="ellipse" title="Circle  (O) · Shift = round"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /></svg></button>
+      <button class="b tool" data-t="line" title="Straight line  (L)"><svg viewBox="0 0 24 24"><path d="M22 2 2 22" /></svg></button>
     </div>
-    <div class="mode">
-      <button id="mDraw" title="Draw on screen  (Ctrl+Shift+D)"><svg viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"/></svg>DRAW</button>
-      <button id="mMouse" title="Use mouse normally – marks stay  (Esc / right-click)"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6 2-2 6z"/></svg>MOUSE</button>
+    <button class="b tool" data-t="text" title="Text  (T) · Enter to place"><svg viewBox="0 0 24 24"><path d="M12 4v16" /> <path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2" /> <path d="M9 20h6" /></svg></button>
+    <button class="b tool" data-t="laser" title="Laser pointer  (Z)"><svg viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /> <path d="M20 2v4" /> <path d="M22 4h-4" /> <circle cx="4" cy="20" r="2" /></svg></button>
+    <button class="b tool" data-t="eraser" title="Eraser  (E)"><svg viewBox="0 0 24 24"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" /> <path d="m5.082 11.09 8.828 8.828" /></svg></button>
+    <div class="sep"></div>
+    <button class="b" id="colorBtn" title="Colour & size"><span class="cur" id="cur"></span></button>
+    <div class="panel" id="colors">
+      <div class="grid" id="grid"></div>
+      <div class="sizes">
+        <button class="sz" data-s="1" title="Thin"><i style="border-top:2px solid"></i></button>
+        <button class="sz" data-s="2" title="Medium"><i style="border-top:4px solid"></i></button>
+        <button class="sz" data-s="3" title="Thick"><i style="border-top:7px solid"></i></button>
+      </div>
     </div>
     <div class="sep"></div>
-    <button class="ic tool" data-t="pen" title="Pen  (P)"><svg viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"/><path d="M14 7l3 3"/></svg></button>
-    <button class="ic tool" data-t="hl" title="Highlighter  (H)"><svg viewBox="0 0 24 24"><path d="M9 14l7-7 3 3-7 7z"/><path d="M9 14l-1 3 3-0"/><path d="M4 21h9" stroke-width="3"/></svg></button>
-    <button class="ic tool" data-t="arrow" title="Arrow  (A)"><svg viewBox="0 0 24 24"><path d="M5 19L19 5"/><path d="M10 5h9v9"/></svg></button>
-    <button class="ic tool" data-t="line" title="Straight line  (L)"><svg viewBox="0 0 24 24"><path d="M5 19L19 5"/></svg></button>
-    <button class="ic tool" data-t="rect" title="Box  (R) – hold Shift for square"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="2.5"/></svg></button>
-    <button class="ic tool" data-t="ellipse" title="Circle  (O) – hold Shift for round"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8.5" ry="6.5"/></svg></button>
-    <button class="ic tool" data-t="text" title="Text  (T) – Enter to place"><svg viewBox="0 0 24 24"><path d="M5 7V5h14v2"/><path d="M12 5v14"/><path d="M9 19h6"/></svg></button>
-    <button class="ic tool" data-t="laser" title="Laser pointer  (Z) – fades away"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
-    <button class="ic tool" data-t="eraser" title="Eraser  (E) – removes a whole mark"><svg viewBox="0 0 24 24"><path d="M15 4l5 5-9 9H6l-3-3z"/><path d="M9 7l8 8"/><path d="M11 20h9"/></svg></button>
-    <div class="sep"></div>
-    <div id="colors" style="display:flex;align-items:center"></div>
-    <div class="sep"></div>
-    <button class="sz" data-s="1" title="Thin  ( [ )"><span style="width:6px;height:6px"></span></button>
-    <button class="sz" data-s="2" title="Medium"><span style="width:10px;height:10px"></span></button>
-    <button class="sz" data-s="3" title="Thick  ( ] )"><span style="width:15px;height:15px"></span></button>
-    <div class="sep"></div>
-    <button class="ic" id="undo" title="Undo  (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
-    <button class="ic" id="redo" title="Redo  (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></button>
-    <button class="ic" id="clear" title="Clear all  (Ctrl+Shift+X)"><svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/></svg></button>
-    <button class="ic" id="eye" title="Hide / show marks  (Ctrl+Shift+H)"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
-    <button class="ic" id="obs" title="Copy OBS / Streamlabs overlay link"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></svg></button>
-    <div class="sep"></div>
-    <button class="ic" id="min" title="Make small"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
-    <button class="ic" id="quit" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <button class="b" id="undo" title="Undo  (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" /> <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" /></svg></button>
+    <button class="b" id="clear" title="Clear all  (Ctrl+Shift+X)"><svg viewBox="0 0 24 24"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg></button>
+    <button class="b" id="eye" title="Hide / show marks  (Ctrl+Shift+H)"><span id="eyeIc"><svg viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" /></svg></span></button>
+    <button class="b" id="min" title="Shrink to dot"><svg viewBox="0 0 24 24"><path d="M5 12h14" /></svg></button>
   </div>
-  <div class="mini"><button id="expand" title="Open toolbar  (double-click = draw on/off)"><img src="logo.png" alt=""><span class="badge"></span></button></div>
+  <div class="dot" id="dot" title="Click: open · Double-click: draw on/off · Drag: move · Right-click: close"><i></i></div>
 </div>
-<div id="toast"></div>
 <script>
 const M = window.marker;
-const COLORS = [['#F2C14E', 'Gold (1)'], ['#FFFFFF', 'White (2)'], ['#FF3B30', 'Red (3)'], ['#22C55E', 'Green (4)'], ['#38BDF8', 'Blue (5)'], ['#FACC15', 'Yellow (6)'], ['#0A1628', 'Navy (7)']];
+const IC = {"pencil": "<svg viewBox=\"0 0 24 24\"><path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" /> <path d=\"m15 5 4 4\" /></svg>", "highlighter": "<svg viewBox=\"0 0 24 24\"><path d=\"m9 11-6 6v3h9l3-3\" /> <path d=\"m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4\" /></svg>", "move-up-right": "<svg viewBox=\"0 0 24 24\"><path d=\"M13 5h6v6\" /> <path d=\"M19 5 5 19\" /></svg>", "square": "<svg viewBox=\"0 0 24 24\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /></svg>", "circle": "<svg viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"10\" /></svg>", "slash": "<svg viewBox=\"0 0 24 24\"><path d=\"M22 2 2 22\" /></svg>", "type": "<svg viewBox=\"0 0 24 24\"><path d=\"M12 4v16\" /> <path d=\"M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2\" /> <path d=\"M9 20h6\" /></svg>", "sparkles": "<svg viewBox=\"0 0 24 24\"><path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\" /> <path d=\"M20 2v4\" /> <path d=\"M22 4h-4\" /> <circle cx=\"4\" cy=\"20\" r=\"2\" /></svg>", "eraser": "<svg viewBox=\"0 0 24 24\"><path d=\"M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21\" /> <path d=\"m5.082 11.09 8.828 8.828\" /></svg>", "undo-2": "<svg viewBox=\"0 0 24 24\"><path d=\"M9 14 4 9l5-5\" /> <path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11\" /></svg>", "redo-2": "<svg viewBox=\"0 0 24 24\"><path d=\"m15 14 5-5-5-5\" /> <path d=\"M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13\" /></svg>", "trash-2": "<svg viewBox=\"0 0 24 24\"><path d=\"M10 11v6\" /> <path d=\"M14 11v6\" /> <path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\" /> <path d=\"M3 6h18\" /> <path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\" /></svg>", "eye": "<svg viewBox=\"0 0 24 24\"><path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" /></svg>", "eye-off": "<svg viewBox=\"0 0 24 24\"><path d=\"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49\" /> <path d=\"M14.084 14.158a3 3 0 0 1-4.242-4.242\" /> <path d=\"M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143\" /> <path d=\"m2 2 20 20\" /></svg>", "link": "<svg viewBox=\"0 0 24 24\"><path d=\"m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13\" /> <path d=\"m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11\" /> <path d=\"m9 15 6-6\" /></svg>", "x": "<svg viewBox=\"0 0 24 24\"><path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" /></svg>", "shapes": "<svg viewBox=\"0 0 24 24\"><path d=\"M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z\" /> <rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\" /> <circle cx=\"17.5\" cy=\"17.5\" r=\"3.5\" /></svg>", "chevrons-up": "<svg viewBox=\"0 0 24 24\"><path d=\"m17 11-5-5-5 5\" /> <path d=\"m17 18-5-5-5 5\" /></svg>", "grip-vertical": "<svg viewBox=\"0 0 24 24\"><circle cx=\"9\" cy=\"12\" r=\"1\" /> <circle cx=\"9\" cy=\"5\" r=\"1\" /> <circle cx=\"9\" cy=\"19\" r=\"1\" /> <circle cx=\"15\" cy=\"12\" r=\"1\" /> <circle cx=\"15\" cy=\"5\" r=\"1\" /> <circle cx=\"15\" cy=\"19\" r=\"1\" /></svg>", "minus": "<svg viewBox=\"0 0 24 24\"><path d=\"M5 12h14\" /></svg>"};
 const $ = id => document.getElementById(id);
-const cbox = $('colors');
-COLORS.forEach(([c, n]) => {
+const COLORS = ['#F2C14E', '#FFFFFF', '#FF453A', '#30D158', '#0A84FF', '#FFD60A', '#BF5AF2', '#18181B'];
+
+COLORS.forEach(c => {
   const b = document.createElement('button');
-  b.className = 'dot'; b.style.background = c; b.title = n; b.dataset.c = c;
+  b.className = 'sw'; b.style.background = c; b.dataset.c = c;
   b.onclick = () => M.send('to-draw', { cmd: 'color', arg: c });
-  cbox.appendChild(b);
+  $('grid').appendChild(b);
 });
-document.querySelectorAll('.tool').forEach(b => b.onclick = () => M.send('to-draw', { cmd: 'tool', arg: b.dataset.t }));
+document.querySelectorAll('.tool').forEach(b => b.onclick = () => {
+  if (b.id === 'shapeBtn') { toggle('shapes'); return; }
+  M.send('to-draw', { cmd: 'tool', arg: b.dataset.t });
+  if (b.closest('#shapes')) toggle('shapes', false);
+});
 document.querySelectorAll('.sz').forEach(b => b.onclick = () => M.send('to-draw', { cmd: 'size', arg: +b.dataset.s }));
+$('colorBtn').onclick = () => toggle('colors');
 $('undo').onclick = () => M.send('to-draw', { cmd: 'undo' });
-$('redo').onclick = () => M.send('to-draw', { cmd: 'redo' });
 $('clear').onclick = () => M.send('to-draw', { cmd: 'clear' });
 $('eye').onclick = () => M.send('to-draw', { cmd: 'hideAll' });
-$('obs').onclick = () => { M.send('copy-overlay'); toast('Overlay link copied: http://127.0.0.1:7788/overlay'); };
-$('mDraw').onclick = () => M.send('set-draw', true);
-$('mMouse').onclick = () => M.send('set-draw', false);
-$('quit').onclick = () => M.send('quit');
 $('min').onclick = () => setCollapsed(true);
-let clickT = null;
-$('expand').onclick = () => { clearTimeout(clickT); clickT = setTimeout(() => setCollapsed(false), 230); };
-$('expand').ondblclick = () => { clearTimeout(clickT); M.send('toggle-draw'); };
 
-function toast(t) { const e = $('toast'); e.textContent = t; e.style.opacity = 1; clearTimeout(e._t); e._t = setTimeout(() => e.style.opacity = 0, 2200); }
-
-function report(keepLeft) {
+function flash(el) { el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 900); }
+function toggle(id, force) {
+  const open = force === undefined ? !$(id).classList.contains('open') : force;
+  ['shapes', 'colors'].forEach(x => { if (x === id) $(x).classList.toggle('open', open); else if (open) $(x).classList.remove('open'); });
+  report();
+}
+function report() {
   requestAnimationFrame(() => {
     const w = $('wrap');
-    M.send('tb-size', { w: w.offsetWidth, h: w.offsetHeight + 12, keepLeft: !!keepLeft });
+    M.send('tb-size', { w: w.offsetWidth, h: w.offsetHeight });
   });
 }
-function setCollapsed(v) { document.body.classList.toggle('collapsed', v); report(true); }
+function setCollapsed(v) {
+  document.body.classList.toggle('collapsed', v);
+  if (v) { $('shapes').classList.remove('open'); $('colors').classList.remove('open'); }
+  report();
+}
+
+/* drag to move (grip and dot); a short press on the dot opens the bar */
+function dragger(el, onClick, onDbl) {
+  let sx, sy, lx, ly, moved = false, down = false, lastUp = 0, clickT = null;
+  el.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    down = true; moved = false; sx = lx = e.screenX; sy = ly = e.screenY;
+    el.setPointerCapture(e.pointerId);
+  });
+  el.addEventListener('pointermove', e => {
+    if (!down) return;
+    if (!moved && Math.hypot(e.screenX - sx, e.screenY - sy) > 4) moved = true;
+    if (moved) { M.send('tb-move', { dx: e.screenX - lx, dy: e.screenY - ly }); lx = e.screenX; ly = e.screenY; }
+  });
+  el.addEventListener('pointerup', () => {
+    if (!down) return;
+    down = false;
+    if (moved) return;
+    const now = Date.now();
+    if (onDbl && now - lastUp < 280) { clearTimeout(clickT); lastUp = 0; onDbl(); return; }
+    lastUp = now;
+    if (onClick) clickT = setTimeout(onClick, onDbl ? 280 : 0);
+  });
+  el.addEventListener('contextmenu', e => { e.preventDefault(); M.send('quit'); });
+}
+dragger($('draw'), () => M.send('toggle-draw'));
+dragger($('dot'), () => setCollapsed(false), () => M.send('toggle-draw'));
 
 M.on('state', s => {
-  $('mDraw').classList.toggle('on', s.drawMode);
-  $('mDraw').classList.toggle('live', s.drawMode);
-  $('mMouse').classList.toggle('on', !s.drawMode);
+  $('draw').classList.toggle('on', s.drawMode);
   document.body.classList.toggle('drawing', s.drawMode);
 });
 M.on('draw-status', s => {
-  document.querySelectorAll('.tool').forEach(b => b.classList.toggle('on', b.dataset.t === s.tool));
-  document.querySelectorAll('.dot').forEach(b => b.classList.toggle('on', b.dataset.c.toLowerCase() === String(s.color).toLowerCase()));
+  const isShape = ['rect', 'ellipse', 'line'].includes(s.tool);
+  document.querySelectorAll('.tool').forEach(b => b.classList.toggle('on', b.id === 'shapeBtn' ? isShape : b.dataset.t === s.tool));
+  document.querySelectorAll('.sw').forEach(b => b.classList.toggle('on', b.dataset.c.toLowerCase() === String(s.color).toLowerCase()));
   document.querySelectorAll('.sz').forEach(b => b.classList.toggle('on', +b.dataset.s === s.size));
+  $('cur').style.background = s.color;
   $('undo').disabled = !s.canUndo;
-  $('redo').disabled = !s.canRedo;
   $('eye').classList.toggle('on', !!s.hidden);
+  $('eyeIc').innerHTML = s.hidden ? IC['eye-off'] : IC['eye'];
+  const sh = { rect: 'square', ellipse: 'circle', line: 'slash' }[s.tool];
+  if (sh) $('shapeIc').innerHTML = IC[sh];
 });
-document.fonts.ready.then(() => report(false));
-report(false);
+report();
 M.send('get-state');
 M.send('to-draw', { cmd: 'status' });
 </script>
