@@ -12,19 +12,21 @@
   #board.on { display: block; }
   #board .wm { position: absolute; right: 28px; bottom: 22px; display: flex; align-items: center; gap: 10px;
     font-family: CTMont, sans-serif; font-weight: 800; font-size: 13px; letter-spacing: 1.5px; }
-  #board .wm img { width: 26px; height: 26px; border-radius: 50%; }
+  #board .wm img { height: 64px; width: auto; display: block; border-radius: 12px; background: #fff; padding: 6px 10px; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
   #board.white { background-color: #FAFAF7; background-image: radial-gradient(rgba(24,24,27,.10) 1.2px, transparent 1.3px); background-size: 28px 28px; }
-  #board.white .wm { color: #0A1628; opacity: .35; }
+  #board.white .wm { opacity: 1; }
+  #board.white .wm img { box-shadow: 0 0 0 1px rgba(0,0,0,.06); }
   #board.black { background-color: #0C0D10; background-image: radial-gradient(rgba(255,255,255,.07) 1.2px, transparent 1.3px); background-size: 28px 28px; }
-  #board.black .wm { color: #fafafa; opacity: .3; }
+  #board.black .wm { opacity: .92; }
   #board.navy { background: radial-gradient(1200px 700px at 85% 110%, rgba(242,193,78,.08), transparent 60%),
       radial-gradient(rgba(242,193,78,.07) 1.2px, transparent 1.3px) 0 0 / 28px 28px,
       linear-gradient(160deg, #0E1F3D, #0A1628 45%, #07112A); }
-  #board.navy .wm { color: #F2C14E; opacity: .45; }
+  #board.navy .wm { opacity: .95; }
+  #board.navy .wm img { box-shadow: 0 0 0 1.5px rgba(242,193,78,.6), 0 6px 20px rgba(0,0,0,.35); }
 </style>
 </head>
 <body>
-<div id="board"><div class="wm"><img src="/logo.png" alt="">CHATUR TRADER</div></div>
+<div id="board"><div class="wm"><img src="/logo_full.png" alt="Chatur Trader"></div></div>
 <canvas id="base"></canvas>
 <canvas id="top"></canvas>
 <script src="/render.js"></script>

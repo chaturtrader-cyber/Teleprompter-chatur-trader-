@@ -100,7 +100,7 @@ function startServer() {
       return;
     }
     const files = { '/': 'overlay.html', '/overlay': 'overlay.html', '/render.js': 'render.js',
-      '/logo.png': 'logo.png', '/fonts/montserrat_xb.ttf': 'fonts/montserrat_xb.ttf', '/fonts/noto_deva_b.ttf': 'fonts/noto_deva_b.ttf' };
+      '/logo.png': 'logo.png', '/logo_full.png': 'logo_full.png', '/fonts/montserrat_xb.ttf': 'fonts/montserrat_xb.ttf', '/fonts/noto_deva_b.ttf': 'fonts/noto_deva_b.ttf' };
     const f = files[url];
     if (!f) { res.writeHead(404); res.end('not found'); return; }
     const type = f.endsWith('.html') ? 'text/html; charset=utf-8' : f.endsWith('.js') ? 'application/javascript' : f.endsWith('.png') ? 'image/png' : 'font/ttf';
