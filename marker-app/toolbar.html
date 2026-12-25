@@ -66,6 +66,8 @@
   body.closing .topdot, body.closing .dot { background: #DC2626 !important; box-shadow: 0 0 0 3px rgba(220,38,38,.3) !important; animation: none !important; }
   body.closing .topdot i, body.closing .dot i { width: 12px !important; height: 2.5px !important; border-radius: 2px; background: #fff !important; box-shadow: none !important; transform: rotate(45deg); position: relative; }
   body.closing .topdot i::after, body.closing .dot i::after { content: ''; position: absolute; inset: 0; background: #fff; border-radius: 2px; transform: rotate(90deg); }
+  #quitBtn:hover { color: #F87171; background: rgba(220,38,38,.12); }
+  #quitBtn.arm { background: #DC2626; color: #fff; box-shadow: 0 0 0 3px rgba(220,38,38,.3); }
   body.collapsed .bar { display: none; }
   body.collapsed .dot { display: grid; }
   body.collapsed #wrap { padding: 7px; }
@@ -137,6 +139,7 @@
       <button class="b" id="obs" title="Copy OBS / Streamlabs overlay link"><svg viewBox="0 0 24 24"><path d="m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13" /> <path d="m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11" /> <path d="m9 15 6-6" /></svg></button>
     </div>
     <button class="b" id="min" title="Shrink to dot"><svg viewBox="0 0 24 24"><path d="M5 12h14" /></svg></button>
+    <button class="b" id="quitBtn" title="Close (click twice)"><svg viewBox="0 0 24 24"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></button>
   </div>
   <div class="dot" id="dot" title="Click: open · Double-click: draw on/off · Drag: move · Right-click, then click the red X: close"><i></i></div>
 </div>
@@ -183,6 +186,14 @@ $('shot').onclick = () => M.send('screenshot');
 $('shots').onclick = () => M.send('open-shots');
 $('obs').onclick = () => { M.send('copy-overlay'); flash($('obs')); };
 $('min').onclick = () => setCollapsed(true);
+let quitT = null;
+$('quitBtn').onclick = () => {
+  const b = $('quitBtn');
+  if (b.classList.contains('arm')) { M.send('quit'); return; }
+  b.classList.add('arm'); b.title = 'Click again to close';
+  clearTimeout(quitT);
+  quitT = setTimeout(() => { b.classList.remove('arm'); b.title = 'Close (click twice)'; }, 3000);
+};
 
 function flash(el) { el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 900); }
 function closePanels() { PANELS.forEach(p => $(p).classList.remove('open')); syncPanelButtons(); report(); }
