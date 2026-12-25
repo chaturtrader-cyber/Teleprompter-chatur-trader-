@@ -150,7 +150,7 @@ function buildTrayMenu() {
     { type: 'separator' },
     { label: 'Copy OBS / Streamlabs overlay link', click: () => clipboard.writeText(`http://127.0.0.1:${PORT}/overlay`) },
     { type: 'separator' },
-    { label: 'Quit', click: () => app.quit() }
+    { label: 'Close Chatur Screen Marker  (Ctrl+Shift+Q)', click: () => app.quit() }
   ]));
 }
 
@@ -206,11 +206,7 @@ ipcMain.on('tb-move', (e, d) => {
 });
 ipcMain.on('copy-overlay', () => clipboard.writeText(`http://127.0.0.1:${PORT}/overlay`));
 ipcMain.on('toolbar-on-stream', (e, v) => setToolbarOnStream(!!v));
-ipcMain.on('quit', async () => {
-  const r = await dialog.showMessageBox(tbWin, { type: 'question', buttons: ['Quit', 'Cancel'], defaultId: 1, cancelId: 1,
-    title: 'Chatur Screen Marker', message: 'Close Chatur Screen Marker?' });
-  if (r.response === 0) app.quit();
-});
+ipcMain.on('quit', () => app.quit());
 ipcMain.on('get-state', () => sendState());
 ipcMain.on('screenshot', () => screenshot());
 ipcMain.on('open-shots', () => { const d = path.join(app.getPath('pictures'), 'Chatur Marker'); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); });
@@ -233,6 +229,7 @@ app.whenReady().then(() => {
   reg('CommandOrControl+Shift+H', () => toDraw('hideAll'));
   reg('CommandOrControl+Shift+B', () => toDraw('boardNext'));
   reg('CommandOrControl+Shift+S', screenshot);
+  reg('CommandOrControl+Shift+Q', () => app.quit());
   screen.on('display-removed', () => moveToDisplay(screen.getPrimaryDisplay().id));
 });
 
