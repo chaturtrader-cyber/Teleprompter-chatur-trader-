@@ -1,5 +1,5 @@
 // Chatur Screen Marker – main process
-const { app, BrowserWindow, ipcMain, globalShortcut, screen, Tray, Menu, nativeImage, clipboard, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, screen, Tray, Menu, nativeImage, clipboard, dialog, desktopCapturer, shell } = require('electron');
 const path = require('path');
 const http = require('http');
 const fs = require('fs');
@@ -9,7 +9,7 @@ let drawWin = null, tbWin = null, tray = null;
 let drawMode = false;
 let toolbarOnStream = false;
 let displayId = null;
-let scene = { strokes: [] };
+let scene = { strokes: [], board: 'screen' };
 const sseClients = new Set();
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
@@ -83,16 +83,16 @@ function startServer() {
     if (url === '/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive', 'Access-Control-Allow-Origin': '*' });
       res.write('retry: 1000\n\n');
-      res.write('data: ' + JSON.stringify({ t: 'full', strokes: scene.strokes }) + '\n\n');
+      res.write('data: ' + JSON.stringify({ t: 'board', v: scene.board, strokes: scene.strokes }) + '\n\n');
       sseClients.add(res);
       req.on('close', () => sseClients.delete(res));
       return;
     }
     const files = { '/': 'overlay.html', '/overlay': 'overlay.html', '/render.js': 'render.js',
-      '/fonts/montserrat_xb.ttf': 'fonts/montserrat_xb.ttf', '/fonts/noto_deva_b.ttf': 'fonts/noto_deva_b.ttf' };
+      '/logo.png': 'logo.png', '/fonts/montserrat_xb.ttf': 'fonts/montserrat_xb.ttf', '/fonts/noto_deva_b.ttf': 'fonts/noto_deva_b.ttf' };
     const f = files[url];
     if (!f) { res.writeHead(404); res.end('not found'); return; }
-    const type = f.endsWith('.html') ? 'text/html; charset=utf-8' : f.endsWith('.js') ? 'application/javascript' : 'font/ttf';
+    const type = f.endsWith('.html') ? 'text/html; charset=utf-8' : f.endsWith('.js') ? 'application/javascript' : f.endsWith('.png') ? 'image/png' : 'font/ttf';
     fs.readFile(path.join(__dirname, f), (err, buf) => {
       if (err) { res.writeHead(500); res.end(); return; }
       res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache' });
@@ -103,6 +103,30 @@ function startServer() {
   srv.listen(PORT, '127.0.0.1');
   setInterval(() => { for (const r of sseClients) { try { r.write(': ping\n\n'); } catch (e) { } } }, 15000);
 }
+
+/* ---------- screenshot (screen + marks) ---------- */
+async function screenshot() {
+  try {
+    const d = targetDisplay();
+    const size = { width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) };
+    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
+    const src = sources.find(x => String(x.display_id) === String(d.id)) || sources[0];
+    if (!src) throw new Error('no screen');
+    const img = src.thumbnail;
+    const dir = path.join(app.getPath('pictures'), 'Chatur Marker');
+    fs.mkdirSync(dir, { recursive: true });
+    const p2 = n => String(n).padStart(2, '0');
+    const t = new Date();
+    const file = path.join(dir, `Chatur_${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}_${p2(t.getHours())}${p2(t.getMinutes())}${p2(t.getSeconds())}.png`);
+    fs.writeFileSync(file, img.toPNG());
+    clipboard.writeImage(img);
+    lastShot = file;
+    if (tbWin) tbWin.webContents.send('toast', 'Saved · Pictures › Chatur Marker  (also copied)');
+  } catch (e) {
+    if (tbWin) tbWin.webContents.send('toast', 'Screenshot failed');
+  }
+}
+let lastShot = null;
 
 /* ---------- tray ---------- */
 function buildTrayMenu() {
@@ -118,6 +142,10 @@ function buildTrayMenu() {
     { label: 'Clear all  (Ctrl+Shift+X)', click: () => toDraw('clear') },
     { label: 'Show / hide toolbar  (Ctrl+Shift+T)', click: toggleToolbar },
     { label: 'Show toolbar on stream', type: 'checkbox', checked: toolbarOnStream, click: (m) => setToolbarOnStream(m.checked) },
+    { label: 'Board', submenu: [['Off (screen)', 'screen'], ['White board', 'white'], ['Black board', 'black'], ['Navy board', 'navy']]
+        .map(([l, v]) => ({ label: l, type: 'radio', checked: scene.board === v, click: () => toDraw('board', v) })) },
+    { label: 'Screenshot  (Ctrl+Shift+S)', click: screenshot },
+    { label: 'Open screenshots folder', click: () => { const d = path.join(app.getPath('pictures'), 'Chatur Marker'); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); } },
     { label: 'Draw on screen', submenu: displays },
     { type: 'separator' },
     { label: 'Copy OBS / Streamlabs overlay link', click: () => clipboard.writeText(`http://127.0.0.1:${PORT}/overlay`) },
@@ -158,6 +186,7 @@ ipcMain.on('to-draw', (e, m) => {
 ipcMain.on('draw-status', (e, st) => { if (tbWin) tbWin.webContents.send('draw-status', st); });
 ipcMain.on('scene', (e, msg) => {
   if (msg.t === 'full') scene.strokes = msg.strokes;
+  else if (msg.t === 'board') { scene.board = msg.v; scene.strokes = msg.strokes; buildTrayMenu(); }
   else if (msg.t === 'add') scene.strokes.push(msg.stroke);
   broadcast(msg);
 });
@@ -183,6 +212,8 @@ ipcMain.on('quit', async () => {
   if (r.response === 0) app.quit();
 });
 ipcMain.on('get-state', () => sendState());
+ipcMain.on('screenshot', () => screenshot());
+ipcMain.on('open-shots', () => { const d = path.join(app.getPath('pictures'), 'Chatur Marker'); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); });
 
 app.whenReady().then(() => {
   startServer();
@@ -200,6 +231,8 @@ app.whenReady().then(() => {
   reg('CommandOrControl+Shift+T', toggleToolbar);
   reg('CommandOrControl+Shift+Z', () => toDraw('undo'));
   reg('CommandOrControl+Shift+H', () => toDraw('hideAll'));
+  reg('CommandOrControl+Shift+B', () => toDraw('boardNext'));
+  reg('CommandOrControl+Shift+S', screenshot);
   screen.on('display-removed', () => moveToDisplay(screen.getPrimaryDisplay().id));
 });
 

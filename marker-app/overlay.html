@@ -8,9 +8,23 @@
   @font-face { font-family: CTDeva; src: url(/fonts/noto_deva_b.ttf); font-weight: 800; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: rgba(0,0,0,0); }
   canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+  #board { position: fixed; inset: 0; display: none; }
+  #board.on { display: block; }
+  #board .wm { position: absolute; right: 28px; bottom: 22px; display: flex; align-items: center; gap: 10px;
+    font-family: CTMont, sans-serif; font-weight: 800; font-size: 13px; letter-spacing: 1.5px; }
+  #board .wm img { width: 26px; height: 26px; border-radius: 50%; }
+  #board.white { background-color: #FAFAF7; background-image: radial-gradient(rgba(24,24,27,.10) 1.2px, transparent 1.3px); background-size: 28px 28px; }
+  #board.white .wm { color: #0A1628; opacity: .35; }
+  #board.black { background-color: #0C0D10; background-image: radial-gradient(rgba(255,255,255,.07) 1.2px, transparent 1.3px); background-size: 28px 28px; }
+  #board.black .wm { color: #fafafa; opacity: .3; }
+  #board.navy { background: radial-gradient(1200px 700px at 85% 110%, rgba(242,193,78,.08), transparent 60%),
+      radial-gradient(rgba(242,193,78,.07) 1.2px, transparent 1.3px) 0 0 / 28px 28px,
+      linear-gradient(160deg, #0E1F3D, #0A1628 45%, #07112A); }
+  #board.navy .wm { color: #F2C14E; opacity: .45; }
 </style>
 </head>
 <body>
+<div id="board"><div class="wm"><img src="/logo.png" alt="">CHATUR TRADER</div></div>
 <canvas id="base"></canvas>
 <canvas id="top"></canvas>
 <script src="/render.js"></script>
@@ -18,7 +32,7 @@
 // Add this page in OBS / Streamlabs as a Browser Source (1920 x 1080) on top of your screen capture.
 const base = document.getElementById('base'), topC = document.getElementById('top');
 const bx = base.getContext('2d'), tx = topC.getContext('2d');
-let W = 0, H = 0, strokes = [], live = null, laser = [], laserColor = '#F2C14E', hidden = false;
+let W = 0, H = 0, strokes = [], live = null, ghosts = [], spot = null, laser = [], laserColor = '#F2C14E', hidden = false;
 
 function resize() {
   const d = window.devicePixelRatio || 1;
@@ -39,6 +53,9 @@ function connect() {
     else if (m.t === 'live') live = m.stroke;
     else if (m.t === 'laser') { laser.push([m.p[0], m.p[1], performance.now()]); laserColor = m.c || laserColor; }
     else if (m.t === 'hide') { hidden = m.v; redraw(); }
+    else if (m.t === 'board') { strokes = m.strokes || []; document.getElementById('board').className = m.v === 'screen' ? '' : 'on ' + m.v; redraw(); }
+    else if (m.t === 'ghost') ghosts.push({ s: m.stroke, t: performance.now() });
+    else if (m.t === 'spot') spot = m.p ? { p: m.p, r: m.r } : null;
   };
   es.onerror = () => { es.close(); setTimeout(connect, 1500); };
 }
@@ -47,6 +64,8 @@ function frame(now) {
   tx.clearRect(0, 0, W, H);
   if (!hidden && live) CMR.drawStroke(tx, live, W, H);
   if (laser.length) laser = CMR.drawLaser(tx, laser, now, W, H, laserColor);
+  if (ghosts.length) ghosts = CMR.drawGhosts(tx, ghosts, now, W, H);
+  if (spot) CMR.drawSpot(tx, spot.p, spot.r, W, H);
   requestAnimationFrame(frame);
 }
 resize();
