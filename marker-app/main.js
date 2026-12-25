@@ -33,6 +33,9 @@ function createDrawWindow() {
   drawWin.loadFile('draw.html');
   drawWin.setIgnoreMouseEvents(true);
   drawWin.on('closed', () => { drawWin = null; });
+  // when the drawing layer takes focus (typing text, clicking), Windows lifts it above the toolbar: put the toolbar back on top
+  drawWin.on('focus', keepToolbarOnTop);
+  drawWin.on('show', keepToolbarOnTop);
 }
 
 function createToolbar() {
@@ -51,6 +54,13 @@ function createToolbar() {
   tbWin.on('closed', () => { tbWin = null; app.quit(); });
 }
 
+function keepToolbarOnTop() {
+  if (!tbWin || tbWin.isDestroyed() || !tbWin.isVisible()) return;
+  tbWin.setAlwaysOnTop(true, 'screen-saver', 1);
+  tbWin.moveTop();
+}
+setInterval(() => { if (drawMode) keepToolbarOnTop(); }, 700);
+
 function sendState() {
   const st = { drawMode, toolbarOnStream, port: PORT };
   if (tbWin) tbWin.webContents.send('state', st);
@@ -65,7 +75,8 @@ function setDrawMode(on) {
     if (on) { drawWin.showInactive(); drawWin.focus(); }
     drawWin.setAlwaysOnTop(true, 'screen-saver');
   }
-  if (tbWin) { tbWin.setAlwaysOnTop(true, 'screen-saver', 1); tbWin.moveTop(); }
+  keepToolbarOnTop();
+  setTimeout(keepToolbarOnTop, 60);
   sendState();
 }
 
@@ -182,6 +193,7 @@ ipcMain.on('toggle-draw', () => setDrawMode(!drawMode));
 ipcMain.on('to-draw', (e, m) => {
   if (m && m.cmd === 'tool' && !drawMode) setDrawMode(true);
   toDraw(m.cmd, m.arg);
+  setTimeout(keepToolbarOnTop, 30);
 });
 ipcMain.on('draw-status', (e, st) => { if (tbWin) tbWin.webContents.send('draw-status', st); });
 ipcMain.on('scene', (e, msg) => {
